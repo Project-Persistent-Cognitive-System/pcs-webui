@@ -1,0 +1,81 @@
+.billing-tabs { align-self: flex-start; min-width: 0; max-width: 100%; }
+.billing-tabs .tabs__list-container,.usage-tabs .tabs__list-container { max-width: 100%; overflow-x: auto; }
+.billing-tabs .tabs__tab,.usage-tabs .tabs__tab { width: auto; flex: 1 0 auto; white-space: nowrap; }
+.billing-settings,.billing-ledger,.billing-dialog .modal__body { container-type: inline-size; min-width: 0; }
+.billing-filters,.billing-currency,.billing-prices,.billing-totals,.billing-details dl,.billing-rate,.billing-support,.billing-entry {
+  display: grid;
+  gap: 1rem;
+  min-width: 0;
+  align-items: center;
+}
+.billing-filters { grid-template-columns: minmax(0,2fr) repeat(2,minmax(0,1fr)); }
+.billing-totals { grid-template-columns: repeat(auto-fit,minmax(min(14rem,100%),1fr)); align-items: start; }
+.billing-totals > div,.billing-details dl > div,.billing-identity,.billing-charge {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  gap: .25rem;
+  overflow-wrap: anywhere;
+}
+.billing-totals dd { display: grid; font-weight: 600; font-size: clamp(1.25rem,2cqw,1.7rem); font-variant-numeric: tabular-nums; }
+.billing-totals dt,.billing-details dt,.billing-entry time,.billing-charge > span,.billing-identity small,.billing-totals small {
+  color: var(--muted);
+  font-size: .8125rem;
+  font-weight: 400;
+}
+.billing-totals > div:last-child dd { display: block; }
+.billing-charge { font-size: .875rem; font-variant-numeric: tabular-nums; }
+.billing-entry {
+  flex: 1;
+  grid-template-columns: 8rem minmax(0,1.5fr) 7rem minmax(0,1fr);
+  text-align: start;
+  line-height: 1.4;
+  font-size: .875rem;
+  font-weight: 400;
+  padding-block: .25rem;
+}
+.billing-entry time,.billing-value { font-variant-numeric: tabular-nums; }
+.billing-value { text-align: end; overflow-wrap: anywhere; font-weight: 600; }
+.billing-details { display: grid; gap: 1.25rem; padding-block: .25rem .75rem; }
+.billing-details dl { grid-template-columns: repeat(auto-fit,minmax(min(13rem,100%),1fr)); align-items: start; font-variant-numeric: tabular-nums; }
+.billing-rate,.billing-support {
+  grid-template-columns: minmax(0,1fr) 8rem minmax(0,1.35fr) auto;
+  padding-block: 1rem;
+  font-size: .875rem;
+  overflow-wrap: anywhere;
+}
+.billing-rate + .billing-rate,.billing-support + .billing-support,.billing-tier { border-top: 1px solid var(--separator); }
+.billing-model { display: flex; gap: .75rem; align-items: center; min-width: 0; }
+.billing-prices { grid-template-columns: repeat(auto-fit,minmax(min(8rem,100%),1fr)); }
+.billing-currency { grid-template-columns: 1fr 1.5fr; }
+.billing-tier { padding-top: 1rem; }
+.billing-actions { display: flex; flex-wrap: wrap; }
+@container (width < 46rem) {
+  .billing-rate,.billing-support { grid-template-columns: minmax(0,1fr) auto; gap: .75rem; }
+  .billing-rate > :nth-child(even),.billing-support > :nth-child(even) { justify-self: end; }
+  .billing-filters { grid-template-columns: repeat(2,minmax(0,1fr)); gap: .75rem; }
+  .billing-filters > :first-child { grid-column: 1 / -1; }
+  .billing-entry { grid-template-columns: minmax(0,1fr) minmax(0,1fr); gap: .375rem .75rem; }
+  .billing-entry time { grid-row: 2; }
+  .billing-entry .billing-value { grid-column: 2; grid-row: 1; }
+  .billing-entry .chip { justify-self: end; }
+}
+@container (width < 35rem) {
+  .billing-totals { grid-template-columns: repeat(2,minmax(0,1fr)); column-gap: .625rem; }
+  .billing-totals dd { font-size: clamp(.9375rem,5cqw,1.1875rem); }
+}
+@container (width < 25rem) {
+  .billing-support { grid-template-columns: minmax(0,1fr); }
+  .billing-rate > :first-child,.billing-rate > :nth-child(3) { grid-column: 1 / -1; }
+  .billing-rate > :nth-child(2) { justify-self: start; grid-row: 3; }
+  .billing-support > :nth-child(even) { justify-self: start; }
+  .billing-entry { gap: .375rem; }
+  .billing-entry time,.billing-entry small { font-size: .75rem; }
+}
+@container (width < 17rem) {
+  .billing-currency,.billing-rate { grid-template-columns: minmax(0,1fr); }
+  .billing-rate > :nth-child(even) { justify-self: start; }
+}
+@container (width < 15.5rem) {
+  .billing-filters,.billing-totals { grid-template-columns: minmax(0,1fr); }
+}

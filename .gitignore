@@ -1,0 +1,10 @@
+node_modules/
+dist/
+coverage/
+playwright-report/
+test-results/
+.env*
+*.log
+
+# Only the portable project binding is versioned.
+.codex/config.toml.backup.*

@@ -1,0 +1,238 @@
+/* A single root for the HeroUI slots, overlays and PCS visualizations. */
+@layer base {
+  :root, :root[data-theme="light"] {
+    color-scheme:light;
+    --background:#f5f8fc;
+    --surface:#fff;
+    --surface-secondary:#eef3f9;
+    --surface-tertiary:#e4ebf3;
+    --foreground:#112438;
+    --muted:#50617a;
+    --overlay:#fff;
+    --field-background:#f0f5fb;
+    --separator:#dee7f0;
+    --border:#aabacc;
+    --segment:var(--surface);
+    --accent:#006c61;
+    --accent-foreground:#fff;
+    --accent-soft:#c5f7e7;
+    --accent-soft-foreground:#00574d;
+    --default:#e8eff6;
+    --default-foreground:#1a354a;
+    --default-soft:#eaf0f7;
+    --default-soft-foreground:#354865;
+    --success:#087451;
+    --success-foreground:#fff;
+    --success-soft:#d7f9e7;
+    --success-soft-foreground:#075439;
+    --warning:#98440c;
+    --warning-foreground:#fff;
+    --warning-soft:#ffebcd;
+    --warning-soft-foreground:#753708;
+    --danger:#b62449;
+    --danger-foreground:#fff;
+    --danger-soft:#ffe1ea;
+    --danger-soft-foreground:#981539;
+
+    --plot-track:#73859b;
+    --slot-fill:#0e3441;
+    --plot-well:#e7eef6;
+    --plot-energy:#008467;
+    --plot-lavender:#7450dd;
+    --plot-sky:#0475b9;
+    --plot-warm:#bd4a23;
+    --plot-ink:var(--background);
+    --plot-warm-text:#963413;
+    --tint-mint:#cefae9;
+    --tint-lavender:#e9e2ff;
+    --tint-sky:#d4eeff;
+    --tint-peach:#ffe5d6;
+    --ink-mint:#004e43;
+    --ink-lavender:#432193;
+    --ink-sky:#034875;
+    --ink-peach:#842f19;
+
+    --message-surface:#d2f8e8;
+    --message-text:#003f38;
+    --composer-surface:var(--surface);
+    --dock-active:#d1fd57;
+    --dock-surface:#112b38;
+    --dock-text:#e4f4fb;
+    --dock-hover:#294859;
+    --dock-shadow:0 6px 18px #122d421a;
+    --dock-expanded-shadow:0 12px 32px #122d4233;
+    --glass-base:#102e38;
+    --glass-filter:hue-rotate(33deg) saturate(1.48) brightness(1.12);
+    --glass-label:#082a30ce;
+    --provider-monochrome:none;
+  }
+  :root[data-theme="dark"] {
+    color-scheme:dark;
+    --background:#0c1422;
+    --surface:#162335;
+    --surface-secondary:#203046;
+    --surface-tertiary:#2b3a51;
+    --foreground:#f0f6ff;
+    --muted:#b2c2d9;
+    --overlay:#1c2d42;
+    --field-background:#101c2b;
+    --separator:#2e4259;
+    --border:#647993;
+    --segment:#38516d;
+    --accent:#65eac4;
+    --accent-foreground:#05362e;
+    --accent-soft:#0b493f;
+    --accent-soft-foreground:#a8f9e4;
+    --default:#2a3b52;
+    --default-foreground:#e5f0ff;
+    --default-soft:#27364d;
+    --default-soft-foreground:#dbe8ff;
+    --success:#6ae5a9;
+    --success-foreground:#023522;
+    --success-soft:#0d4939;
+    --success-soft-foreground:#9df8ce;
+    --warning:#ffb980;
+    --warning-foreground:#4c2108;
+    --warning-soft:#513321;
+    --warning-soft-foreground:#ffcca0;
+    --danger:#ff91ad;
+    --danger-foreground:#520922;
+    --danger-soft:#57283a;
+    --danger-soft-foreground:#ffb8c8;
+
+    --plot-track:#75869c;
+    --slot-fill:#8bffdf;
+    --plot-well:#354b63;
+    --plot-energy:#57edbf;
+    --plot-lavender:#c1acff;
+    --plot-sky:#68ceff;
+    --plot-warm:#ffab80;
+    --plot-warm-text:#ffc9ad;
+    --tint-mint:#0d413b;
+    --tint-lavender:#322957;
+    --tint-sky:#113856;
+    --tint-peach:#4f2b28;
+    --ink-mint:#85f7d4;
+    --ink-lavender:#d7caff;
+    --ink-sky:#9edeff;
+    --ink-peach:#ffc9ad;
+
+    --message-surface:#0e4d44;
+    --message-text:#dffdf4;
+    --composer-surface:var(--surface-secondary);
+    --dock-surface:#203045;
+    --dock-active:#d3ff64;
+    --dock-text:#d9e9f8;
+    --dock-hover:#354a65;
+    --dock-shadow:0 8px 22px #02081030;
+    --dock-expanded-shadow:0 12px 32px #02081066;
+    --glass-base:#173740;
+    --glass-filter:hue-rotate(91deg) saturate(1.75);
+    --glass-label:#092033cc;
+    --provider-monochrome:invert(1);
+  }
+
+  :root, :root[data-theme] {
+    --surface-foreground:var(--foreground);
+    --surface-secondary-foreground:var(--foreground);
+    --surface-tertiary-foreground:var(--foreground);
+    --segment-foreground:var(--foreground);
+    --overlay-foreground:var(--foreground);
+    --field-foreground:var(--foreground);
+    --field-placeholder:var(--muted);
+    --field-focus:var(--field-background);
+    --surface-shadow:0 0 0 transparent;
+    --field-shadow:0 0 0 transparent;
+    --focus:var(--accent);
+    --plot-marker:var(--foreground);
+    --atlas-dots:color-mix(in srgb,var(--plot-track) 27%,transparent);
+    --atlas-halo:color-mix(in srgb,var(--plot-sky) 20%,var(--surface-secondary));
+    --status-good-text:var(--success-soft-foreground);
+    --status-error-text:var(--danger-soft-foreground);
+    --dock-edge:rgb(255 255 255 / .12);
+    --dock-mark:rgb(255 255 255 / .09);
+    --on-dark:#fff;
+    --review-rings:repeating-radial-gradient(ellipse at 46% 52%,transparent 0 9px,#86f6ca25 9px 10px);
+    --review-copy:#dbecec;
+    --glass-button:#e2ff89;
+    --glass-button-ink:#0d372c;
+    --glass-copy:var(--on-dark);
+    --glass-caustic:radial-gradient(ellipse at 60% 45%,#fff5a6 0%,transparent 40%),linear-gradient(110deg,transparent 43%,#bde699 56%,transparent 70%);
+    --glass-ribs:repeating-linear-gradient(90deg,transparent 0 14px,rgb(255 254 207 / .13) 15px,rgb(14 32 18 / .12) 16px);
+    --glass-glint:radial-gradient(ellipse 2px 17px,#fffeeb 12%,transparent 90%),
+        radial-gradient(ellipse 9px 2px,#fff6cf 8%,transparent 90%),
+        radial-gradient(closest-side,rgba(255,243,171,.87),rgba(255,231,140,.18) 40%,transparent 95%);
+    --glass-scrim:linear-gradient(90deg, rgb(3 19 30 / .66) 12%, transparent 56%), linear-gradient(0deg, rgb(3 16 24 / .28), transparent 60%);
+    --glass-copy-scrim:rgb(2 19 27 / .60);
+    --glass-mobile-scrim:linear-gradient(90deg, rgb(5 22 30 / .68) 35%, rgb(5 22 30 / .18));
+    --catalog-gradient:linear-gradient(110deg,var(--accent-soft),var(--surface-secondary));
+    --row-hover:color-mix(in oklab,var(--foreground) 7%,transparent);
+    --switch-track:color-mix(in oklab,var(--foreground) 55%,var(--surface));
+    --switch-hover:color-mix(in oklab,var(--foreground) 60%,var(--surface));
+    --status-halo:color-mix(in srgb,var(--success) 15%,transparent);
+  }
+  [data-tone="mint"] { --tone-plot:var(--plot-energy); --tone-bg:var(--tint-mint); --tone-ink:var(--ink-mint); }
+  [data-tone="lavender"] { --tone-plot:var(--plot-lavender); --tone-bg:var(--tint-lavender); --tone-ink:var(--ink-lavender); }
+  [data-tone="sky"] { --tone-plot:var(--plot-sky); --tone-bg:var(--tint-sky); --tone-ink:var(--ink-sky); }
+  [data-tone="peach"] { --tone-plot:var(--plot-warm); --tone-bg:var(--tint-peach); --tone-ink:var(--ink-peach); }
+}
+
+/* Bind native slots once. Each component keeps HeroUI's interaction and motion. */
+@layer components {
+  .drive-tile .drive-stat {
+    background:var(--tone-bg);
+    color:var(--tone-ink);
+    --foreground:var(--tone-ink);
+    --muted:var(--tone-ink);
+    --surface-foreground:var(--tone-ink);
+    --plot-well:color-mix(in oklab,var(--tone-bg) 93%,var(--tone-ink));
+  }
+  .drive-tile .corner-action:not([data-hovered],[aria-expanded="true"]) {
+    background:var(--tone-bg);
+    color:var(--tone-ink);
+    border-color:transparent;
+  }
+  .identity-stage .status-dot[data-on="true"] { background:var(--dock-active); }
+  .identity-stage .snapshot-refresh:focus-visible { outline:3px solid var(--on-dark); outline-offset:3px; }
+  .meter .meter__track, .slider .slider__track { background:var(--plot-well); }
+  .meter--warning { --meter-fill:var(--plot-warm); }
+  .meter--success { --meter-fill:var(--plot-energy); }
+  .progress-circle { --progress-circle-track-stroke:var(--plot-well); }
+  .modulator-gauge:nth-child(2) .progress-circle { --progress-circle-stroke:var(--plot-sky); }
+  .modulator-gauge:nth-child(3) .progress-circle { --progress-circle-stroke:var(--plot-warm); }
+  .usage-mix .meter__track { background:var(--plot-warm); }
+  .field-switch { --switch-control-bg:var(--switch-track); --switch-control-bg-hover:var(--switch-hover); }
+  .provider-mark img[data-monochrome] { filter:var(--provider-monochrome); }
+}
+
+.composer .composer-input,
+.composer .composer-input:is(:hover,:focus,:focus-visible,[data-hovered],[data-focused]) {
+  background:transparent;
+  border:0;
+  box-shadow:none;
+  outline:0;
+}
+.composer:has([aria-invalid="true"]) { border-color:var(--status-error-text); }
+
+/* Slot-level density, shared by fields in portals and in the workspaces. */
+@layer components {
+  .chip {
+    @apply max-w-full items-center gap-1 rounded-full px-2 py-0.5 text-xs leading-5;
+    overflow-wrap:anywhere;
+  }
+  .chip--sm { @apply gap-1 px-1.5 py-0.5 leading-4; }
+  .chip__label { @apply min-w-0 px-0.5; }
+  .chip > svg { @apply size-3.5 shrink-0; }
+  .chip:has(.status-dot) { @apply gap-1.5 ps-2.5; }
+  .chip > .status-dot { @apply size-1.5; }
+  @media (width < 40rem) {
+    .number-field__group { @apply h-10; }
+    .input-group, .search-field__group { @apply min-h-10; }
+    .search-field__input { @apply text-base; }
+  }
+}
+
+.pulse-phases > span[data-stage]:not([data-stage=""]) {
+  --stage-bg:color-mix(in srgb, var(--stage-color) 15%, var(--surface));
+  --stage-fg:color-mix(in srgb,var(--stage-color) 67%,var(--foreground));
+}

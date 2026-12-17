@@ -1,0 +1,114 @@
+/* Visualizations share the HeroUI slots and the overview's theme tokens. */
+.prior-grid, .prior-policy {
+  min-width: 0;
+  container: prior / inline-size;
+}
+.prior-row {
+  display: grid;
+  grid-template-columns: minmax(8.5rem,1.25fr) minmax(7.5rem,.85fr) minmax(6rem,.7fr) minmax(15rem,1.45fr);
+  align-items: start;
+  gap: 1rem;
+  border-bottom: 1px solid var(--separator);
+  padding-block: .65rem;
+}
+.prior-row.matrix-head {
+  font-size: .75rem;
+  color: var(--muted);
+  padding-block: .2rem .5rem;
+}
+.prior-row:last-child { border-bottom: none; padding-bottom: .15rem; }
+.prior-grid :is(.prior-number, .number-field, .number-field__group, .number-field__input, .input),
+.prior-policy :is(.prior-number, .input, .slider),
+.prior-weights :is(.number-field, .number-field__group, .number-field__input) {
+  width: 100%;
+  min-width: 0;
+}
+.prior-grid .number-field__input, .prior-weights .number-field__input { padding-inline: .25rem; }
+.prior-grid strong, .prior-capacity strong { font-size: .875rem; font-weight: 600; }
+.prior-rest, .prior-time, .prior-capacity { display: grid; min-width: 0; gap: .375rem; }
+.prior-rest > span, .prior-day > div {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: .125rem .5rem;
+}
+.prior-rest > span small { font-size: .75rem; color: var(--plot-warm-text); }
+.prior-rail { position: relative; margin-inline: .25rem; }
+.prior-rail > i {
+  position: absolute;
+  top: 50%;
+  translate: -50% -50%;
+  width: .6rem;
+  height: .6rem;
+  border-radius: 50%;
+  background: var(--plot-warm);
+  box-shadow: 0 0 0 2px var(--surface);
+}
+.prior-number { min-width: 0; }
+.prior-time { gap: .125rem; }
+.prior-row .prior-time { grid-template-columns: minmax(0,1fr) 5.5rem; gap: .5rem; align-items: center; }
+.prior-row .prior-rest { align-self: center; }
+.prior-time .small-note { text-align: end; }
+.prior-cycle, .prior-slow { min-width: 0; display: grid; gap: .875rem; align-content: start; }
+.prior-policy {
+  display: grid;
+  gap: 1.25rem;
+  grid-template-columns: minmax(0,1.6fr) minmax(0,1fr);
+  border-block: 1px solid var(--separator);
+  padding-block: 1rem;
+}
+.prior-slow { align-self: center; }
+.prior-controls, .prior-weights {
+  display: grid;
+  gap: .75rem;
+}
+.prior-weights { grid-template-columns: repeat(auto-fit,minmax(min(100%,8rem),1fr)); }
+.prior-scale { display: grid; gap: .75rem; align-items: end; grid-template-columns: minmax(0,1fr) 5.5rem; }
+.prior-scale .label { font-size: .8125rem; }
+.prior-scale .slider__output { font-size: .75rem; color: var(--muted); }
+.prior-scale:has([aria-invalid="true"]) { grid-template-columns: minmax(0,1fr); }
+.prior-day {
+  display: grid;
+  gap: .3rem;
+  padding: .875rem 1rem;
+  border-radius: var(--radius-lg,1rem);
+  color: var(--muted);
+  background: var(--catalog-gradient);
+  font-size: .75rem;
+  line-height: 1.55;
+}
+.prior-day strong { color: var(--foreground); font-size: .875rem; }
+.prior-day svg { display: block; width: 100%; height: 4rem; color: var(--accent); }
+.prior-day p { margin-top: .125rem; }
+@container prior (max-width: 44rem) {
+  .prior-row.matrix-head { display: none; }
+  .prior-row {
+    grid-template-columns: repeat(2,minmax(0,1fr));
+    gap: .625rem;
+    padding-block: 1rem;
+  }
+  .prior-row .prior-rest, .prior-row .prior-time { grid-column: 1 / -1; }
+  .prior-row .prior-rest { margin-bottom: .25rem; }
+  .prior-row .prior-time { grid-template-columns: minmax(0,1fr) auto; align-items: end; gap: .5rem; }
+  .prior-row .prior-time .small-note { padding-block: .625rem; }
+  .prior-row .label.sr-only {
+    position: static;
+    width: auto;
+    height: auto;
+    margin: 0;
+    white-space: normal;
+    clip-path: none;
+    clip: auto;
+    color: var(--muted);
+    font-size: .75rem;
+    line-height: 1.125rem;
+  }
+  .prior-row .number-field__group { grid-template-columns: 1.625rem minmax(0,1fr) 1.625rem; }
+  .prior-row .number-field__group > button { width: 1.625rem; }
+  .prior-cycle, .prior-slow { grid-column: 1 / -1; }
+}
+@container prior (max-width: 17rem) {
+  .prior-row .prior-time { grid-template-columns: minmax(0,1fr); gap: .15rem; }
+  .prior-row .prior-time .small-note { padding-block: 0; }
+}

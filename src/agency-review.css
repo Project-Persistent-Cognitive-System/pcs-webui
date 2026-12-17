@@ -1,0 +1,65 @@
+.review { display:grid; gap:1rem; min-width:0; container-type:inline-size; overflow-wrap:anywhere; }
+.review-hero {
+  display:flex; gap:2rem; justify-content:space-between; align-items:center;
+  position:relative; isolation:isolate; overflow:hidden;
+  background:var(--glass-base); color:var(--on-dark); padding:1.75rem 2rem; border-radius:1.625rem;
+}
+.review-hero::after {
+  content:""; position:absolute; height:185%; aspect-ratio:1; right:-3rem; top:-50%; z-index:-1;
+  background:var(--review-rings); border-radius:50%; transform:scaleX(1.66) rotate(-22deg);
+}
+.review-hero h1 { font-size:clamp(1.45rem,2.5cqi,2rem); font-weight:600; line-height:1.4; margin-bottom:.45rem; }
+.review-hero p,.review-state span { max-width:44rem; color:var(--review-copy); font-size:.875rem; line-height:1.7; }
+.review-state { display:grid; gap:.5rem; min-width:12rem; justify-items:center; }
+.review-state b { font-size:.9375rem; border-radius:2rem; background:var(--glass-button); color:var(--glass-button-ink); padding:.4rem 1.1rem; }
+.review-state span { font-size:.8125rem; }
+.review-grid { position:relative; }
+.review .review-journal,.review-record {
+  border-radius:1.5rem; padding:1.375rem 1.5rem; background:var(--surface); color:var(--foreground);
+}
+.review .review-journal { position:static; overflow:visible; gap:1rem; }
+.review-journal .card__header,.review-record header {
+  display:flex; flex-flow:row wrap; align-items:center; justify-content:space-between; gap:.5rem;
+}
+.review-journal .card__title,.review-record h2 { font-size:1.1875rem; font-weight:600; }
+.review-journal small { display:block; color:var(--muted); line-height:1.6; }
+.review-journal .card__content { display:grid; gap:.375rem; align-content:start; }
+.review-moment {
+  display:grid; align-items:center; grid-template-columns:4.5rem 1rem minmax(0,1fr) auto; gap:.625rem;
+  background:transparent; width:100%; min-height:4.875rem; padding:.65rem .875rem; font-size:.9375rem;
+  text-align:start; line-height:1.7; cursor:pointer; border-radius:1rem;
+}
+.review-moment time { font-size:.875rem; font-weight:600; }
+.review-moment small { font-weight:400; }
+.review-moment strong { font-weight:600; }
+.review-moment i { width:.65rem; height:.65rem; border:2px solid; border-radius:50%; color:var(--plot-sky); }
+.review-moment i[data-internal=true] { color:var(--plot-lavender); border-radius:2px; transform:rotate(45deg); }
+.review-moment svg { color:var(--muted); }
+.review-moment:hover,.review-moment[aria-pressed=true] { background:var(--surface-secondary); }
+.review-moment[aria-pressed=true] i { background:currentColor; }
+.review-moment[aria-pressed=true] svg,.review-record summary { color:var(--accent); }
+.review-moment:focus-visible,.review-record summary:focus-visible { outline:3px solid var(--focus); outline-offset:2px; }
+.review-record { display:flex; flex-direction:column; gap:1rem; min-width:0; }
+.review-record header .chip { background:var(--tint-lavender); color:var(--ink-lavender); }
+.review-facts { display:grid; gap:1rem; font-size:.9375rem; line-height:1.7; }
+.review-facts h3 { font-size:.8125rem; color:var(--muted); margin-bottom:.25rem; font-weight:600; }
+.review-limit { background:var(--tint-sky); color:var(--ink-sky); border-radius:1rem; padding:.875rem 1rem; font-size:.875rem; }
+.review-record summary { cursor:pointer; font-size:.875rem; font-weight:600; }
+.review-record footer:not(:empty) { padding-top:.75rem; margin-top:auto; border-top:1px solid var(--separator); gap:1rem; }
+@container (width >= 62rem) {
+  .review .review-journal:has(.review-record) { width:calc(52% - .55rem); height:clamp(36rem,68dvh,48rem); }
+  .review-journal .card__content { min-height:0; overflow:auto; padding:.375rem; margin:-.375rem; }
+  .review-record { position:absolute; inset-block:0; inset-inline-end:0; width:calc(48% - .55rem); overflow:auto; }
+}
+@container (width < 62rem) {
+  .review-hero { align-items:start; flex-direction:column; gap:1rem; padding:1.375rem; }
+  .review-hero::after { opacity:.3; }
+  .review-state { display:flex; gap:.75rem; flex-wrap:wrap; align-items:center; min-width:0; }
+  .review .review-journal { padding:1rem; }
+  .review-record { padding:1rem .375rem; }
+  .review-moment[aria-pressed=true] svg { transform:rotate(90deg); }
+}
+@container (width < 26rem) {
+  .review-moment { grid-template-columns:3.75rem .75rem minmax(0,1fr) .875rem; padding:.5rem; gap:.4rem; font-size:.875rem; }
+  .review-moment time { font-size:.75rem; }
+}

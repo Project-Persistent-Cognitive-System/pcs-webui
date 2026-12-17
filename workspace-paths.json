@@ -1,0 +1,10 @@
+{
+  "overview": "/",
+  "arenas": "/arenas",
+  "configuration": "/configuration",
+  "memory": "/memory",
+  "plugins": "/plugins",
+  "usage": "/usage",
+  "telemetry": "/telemetry",
+  "settings": "/telemetry/settings"
+}

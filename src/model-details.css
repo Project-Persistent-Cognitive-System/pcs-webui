@@ -1,0 +1,89 @@
+/* Extend HeroUI slots without changing global control size, focus or interaction states. */
+.metadata-dialog {
+  inline-size:min(42rem,100%);
+  max-inline-size:100%;
+  max-block-size:min(46rem,100%);
+}
+.metadata-dialog .modal__heading {font-size:1.25rem;font-weight:600}
+.metadata-dialog .modal__body,.provider-dialog .modal__body:has(.metadata-comparison) {min-block-size:0}
+.metadata-scope,.metadata-identity {min-inline-size:0;overflow-wrap:anywhere;font-size:.875rem}
+.metadata-scope {flex:1 1 10rem}
+.metadata-banner,.metadata-flag,.metadata-apply,.metadata-identity {
+  display:flex;
+  align-items:center;
+  flex-wrap:wrap;
+  gap:.625rem;
+  min-inline-size:0;
+}
+.metadata-banner {
+  padding:.75rem;
+  border-radius:var(--radius-xl,1rem);
+  background:var(--catalog-gradient);
+  font-size:.8125rem;
+}
+.metadata-banner > :first-child {flex:1 1 12rem}
+.metadata-banner svg,.model-group > h4 .button svg,.model-filters .toggle-button svg {inline-size:.9rem;block-size:.9rem}
+.metadata-comparison {
+  display:grid;
+  gap:.625rem;
+  min-inline-size:0;
+  container:metadata / inline-size;
+}
+.metadata-comparison + .metadata-comparison {padding-block-start:.875rem;border-block-start:1px solid var(--separator)}
+.metadata-identity > span:not(.chip),.metadata-comparison > small,.metadata-choice small {color:var(--muted);font-size:.75rem}
+.metadata-identity .chip {margin-inline-start:auto}
+.metadata-fields {display:grid;min-inline-size:0;gap:.25rem}
+.metadata-fields .checkbox {inline-size:100%;min-inline-size:0}
+.metadata-fields .metadata-choice {
+  display:grid;
+  grid-template-columns:auto minmax(7rem,1fr) minmax(0,1.6fr) auto;
+  align-items:center;
+  gap:.375rem .75rem;
+  min-inline-size:0;
+  inline-size:100%;
+  min-block-size:2.875rem;
+  padding:.5rem .75rem;
+  border-radius:var(--radius-lg,.75rem);
+  background:var(--surface-secondary);
+}
+.metadata-fields [data-picked="true"] .metadata-choice {background:var(--plot-well)}
+.metadata-fields .checkbox[data-hovered] .metadata-choice {background:var(--surface-tertiary)}
+.metadata-fields .metadata-choice .label {font-size:.8125rem;white-space:normal;overflow-wrap:anywhere}
+.metadata-values {
+  display:grid;
+  align-items:center;
+  grid-template-columns:minmax(0,1fr) auto minmax(0,1fr);
+  gap:.5rem;
+  min-inline-size:0;
+  color:var(--muted);
+  font-size:.8125rem;
+  font-variant-numeric:tabular-nums;
+  overflow-wrap:anywhere;
+}
+.metadata-values svg {inline-size:.875rem;block-size:.875rem}
+.metadata-values strong {color:var(--foreground);font-weight:550}
+.metadata-choice small {min-inline-size:4em;text-align:end}
+.metadata-fields [data-conflict="true"] small {color:var(--plot-warm-text)}
+.metadata-fields [data-picked="true"]:not([data-conflict="true"]) small {color:var(--status-good-text)}
+.metadata-apply {
+  padding-block-start:.875rem;
+  border-block-start:1px solid var(--separator);
+  justify-content:flex-end;
+}
+.metadata-apply > span {font-size:.8125rem;margin-inline-end:auto;white-space:nowrap}
+.metadata-flag {justify-content:space-between;font-size:.875rem}
+.modality-tags {display:grid;gap:.375rem}
+.modality-tags [data-slot="tag-group-list"] {display:flex;flex-wrap:wrap;gap:.375rem}
+.modality-tags [data-slot="tag"] {max-inline-size:100%;overflow-wrap:anywhere;white-space:normal}
+.model-group > h4 {min-inline-size:0;flex-wrap:wrap}
+.model-group > h4 .button {font-weight:500}
+@container metadata (max-width:27rem) {
+  .metadata-fields .metadata-choice {grid-template-columns:auto minmax(0,1fr) auto}
+  .metadata-values {grid-column:2 / 4;grid-row:2}
+  .metadata-choice small {grid-column:3;grid-row:1}
+}
+@media(max-width:30rem) {
+  .metadata-apply > span {flex-basis:100%}
+  .metadata-apply {padding-block-start:.5rem}
+  .metadata-flag .toggle-button-group {max-inline-size:100%}
+}

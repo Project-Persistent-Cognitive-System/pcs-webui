@@ -1,0 +1,252 @@
+import { Button, Chip, toast } from "@heroui/react";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { LogOut, RefreshCw, ScanLine } from "lucide-react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { z } from "zod";
+import { api, ApiError } from "./contracts";
+import { FieldSwitch } from "./field-switch";
+import { Picker } from "./picker";
+
+const identifier = z.string().min(1).max(256);
+const permission = z.object({id:identifier, label:identifier, kind:z.enum(["direct","group"]),
+  receive:z.boolean(), reply:z.boolean(), answer:z.boolean(), dial:z.boolean()});
+const statusSchema = z.object({
+  generation:identifier, state:identifier, features:z.array(identifier).default([]), account:identifier.nullish(),
+  reason:z.string().max(512).nullish(), revision:z.number().int().nonnegative(),
+  peers:z.array(permission).refine(rows => new Set(rows.map(p => p.id)).size === rows.length),
+  voices:z.array(z.string().regex(/^[a-z][a-z0-9_-]{0,23}$/)), voice:identifier.nullable(),
+});
+const interactionSchema = z.object({
+  generation:identifier, session:z.string().regex(/^[a-zA-Z0-9_-]{1,128}$/),
+  state:z.enum(["waiting","scanned","expired","online","offline","error","cancelled"]),
+  qr_png:z.string().max(1024*1024).nullish(), expires_ms:z.number().int().nonnegative().nullish(),
+  reason:z.string().max(512).nullish(),
+});
+type Status = z.infer<typeof statusSchema>;
+type Session = z.infer<typeof interactionSchema>;
+type Connection = {instance:string; generation:string; token:string; onRefresh:()=>void};
+const labels = {waiting:"请使用手机扫码",scanned:"已扫码，请在手机上确认",online:"已连接",offline:"未连接",
+  expired:"二维码已过期",cancelled:"已取消",error:"连接异常"};
+const rights = {receive:"收信",reply:"回信",answer:"接听",dial:"主动拨号"};
+
+export function PluginConnection({instance,generation,token,onRefresh}:Connection) {
+  const client = useQueryClient();
+  const path = "/plugins/instances/" + instance;
+  const key = ["pcs","plugins","status",instance,generation];
+  const query = useQuery({queryKey:key, retry:false, gcTime:0, refetchOnWindowFocus:false,
+    queryFn:async ({signal}) => {
+      try {
+        const status = await api(path+"/status",{token,signal,schema:statusSchema});
+        return status.features.length ? status : null;
+      } catch (error) {
+        if (error instanceof ApiError && error.status === 404) return null;
+        throw error;
+      }
+    },
+  });
+  const status = query.data;
+  if (query.isError || (status && status.generation !== generation)) return <div className="wrap-actions">
+    <p role="alert" className="small-note">连接状态已变化或不可用，请刷新实例目录。</p>
+    <Button size="sm" variant="secondary" onPress={onRefresh}>重新检查</Button>
+  </div>;
+  if (!status) return null;
+  const online = status.state === "online";
+  return <section aria-label="账号与通信" className="plugin-group grid min-w-0 gap-4">
+    <div className="plugin-overview">
+      <div className="wrap-actions"><strong>账号连接</strong>
+        <Chip color={online ? "success" : "default"} variant="soft">{Object.hasOwn(labels,status.state)
+          ? labels[status.state as keyof typeof labels] : status.state}</Chip>
+        {status.account && <span className="text-sm">{status.account}</span>}
+      </div>
+      <Button size="sm" variant="ghost" isPending={query.isFetching} onPress={() => void query.refetch()}>
+        <RefreshCw />刷新状态
+      </Button>
+    </div>
+    {status.reason && <p className="small-note">{status.reason}</p>}
+    {status.features.includes("login") && <Login key={status.state} online={online} token={token} generation={generation}
+      path={path+"/interactions"} refresh={() => void query.refetch()} />}
+    {(status.features.includes("access") || status.features.includes("voice")) &&
+      (online || status.peers.length > 0 || !status.features.includes("login")) &&
+      <Access key={status.revision} status={status} save={async body => {
+        try {
+          const next = await api(path+"/access",{method:"PUT",token,body,schema:statusSchema});
+          if (next.generation !== generation || next.revision <= status.revision) throw new Error();
+          client.setQueryData(key,next);
+          toast.success("通信权限已更新");
+        } catch (error) {
+          if (!(error instanceof ApiError && error.status === 409)) throw error;
+          toast.warning("权限或实例已变更，正在重新读取，请核对后再编辑。");
+          onRefresh();
+        }
+      }} />}
+  </section>;
+}
+
+function Login({online,path,token,generation,refresh}:{
+  online:boolean; path:string; token:string; generation:string; refresh:()=>void;
+}) {
+  const [session,setSession] = useState<Session>();
+  const [busy,setBusy] = useState(false);
+  const [message,setMessage] = useState("");
+  const [confirm,setConfirm] = useState(false);
+  // Ownership also covers a POST that returns after leaving this workspace.
+  const owner = useRef<{session?:string; epoch:number}>({epoch:0});
+  function release(id:string) {
+    void api(path+"/"+id,{token,method:"DELETE",body:{}}).catch(() => {});
+  }
+  useLayoutEffect(() => {
+    const active = owner.current = {epoch:0} as typeof owner.current;
+    setSession(undefined); setMessage(""); setBusy(false); setConfirm(false);
+    const cleanup = () => {
+      active.epoch++;
+      if (active.session) release(active.session);
+      active.session = undefined;
+      setSession(undefined);
+    };
+    window.addEventListener("pagehide",cleanup);
+    return () => { window.removeEventListener("pagehide",cleanup); cleanup(); };
+  },[path,token,generation]);
+
+  async function exchange(action:"login"|"logout"|"refresh"|"cancel"|"poll") {
+    const active = owner.current;
+    const epoch = ++active.epoch;
+    const id = active.session;
+    const start = action === "login" || action === "logout";
+    const polling = action === "poll";
+    const suffix = start ? "" : "/" + id + (polling ? "" : "/respond");
+    if (!polling) { setBusy(true); setConfirm(false); setMessage(""); }
+    try {
+      const next = await api(path+suffix,{token,schema:interactionSchema,
+        body:start ? {generation,kind:action} : polling ? undefined : {generation,action}});
+      if (active.epoch !== epoch) {
+        if (start && next.generation === generation) release(next.session);
+        return;
+      }
+      if (next.generation !== generation || (!start && next.session !== id)) throw new Error();
+      if (["waiting","scanned","expired"].includes(next.state)) {
+        active.session = next.session;
+        setSession({...next, expires_ms:next.expires_ms ?? (polling ? session?.expires_ms : undefined),
+          qr_png:next.state === "waiting" ? next.qr_png ?? (polling ? session?.qr_png : undefined) : undefined});
+      } else {
+        release(next.session);
+        active.session = undefined;
+        setSession(undefined);
+        setMessage(next.reason || (next.state === "error" ? labels.error : ""));
+        refresh();
+      }
+    } catch {
+      if (active.epoch !== epoch) return;
+      if (id) release(id);
+      active.session = undefined;
+      setSession(undefined);
+      setMessage("交互已中断，请核对连接状态后重试。");
+      refresh();
+    } finally { if (active.epoch === epoch) setBusy(false); }
+  }
+  useEffect(() => {
+    if (busy || !session || session.state === "expired") return;
+    const poll = window.setTimeout(() => void exchange("poll"),1000);
+    // A slow poll must not extend the lifetime of the pixels.
+    const expiry = session.expires_ms == null ? undefined : window.setTimeout(() => {
+      owner.current.epoch++;
+      setSession({...session,state:"expired",qr_png:undefined,reason:undefined});
+    },Math.max(0, Math.min(session.expires_ms - Date.now(),2147483647)));
+    return () => { clearTimeout(poll); clearTimeout(expiry); };
+  },[busy,session]);
+
+  return <div className="grid gap-3">
+    {session && <div className="wrap-actions">
+      {session.qr_png && !busy && <LoginCode data={session.qr_png} />}
+      <div className="grid gap-1"><strong role="status">{labels[session.state]}</strong>
+        {session.reason && <p className="small-note">{session.reason}</p>}
+      </div>
+    </div>}
+    {message && <p role="alert" className="small-note">{message}</p>}
+    <div className="wrap-actions">
+      {session ? <>
+        <Button size="sm" isDisabled={busy} onPress={() => void exchange("refresh")}><RefreshCw />刷新二维码</Button>
+        <Button size="sm" variant="secondary" isDisabled={busy} onPress={() => void exchange("cancel")}>取消登录</Button>
+      </> : online ? confirm ? <>
+        <span className="small-note">确认断开当前账号？</span>
+        <Button size="sm" variant="danger" onPress={() => void exchange("logout")}>确认退出</Button>
+        <Button size="sm" variant="ghost" onPress={() => setConfirm(false)}>取消</Button>
+      </> : <Button size="sm" variant="secondary" isPending={busy} onPress={() => setConfirm(true)}><LogOut />退出账号</Button>
+        : <Button size="sm" isPending={busy} onPress={() => void exchange("login")}><ScanLine />扫码登录</Button>}
+    </div>
+  </div>;
+}
+
+// Decode locally without granting data: or blob: sources to the page. Limit dimensions before decoding.
+function LoginCode({data}:{data:string}) {
+  const ref = useRef<HTMLCanvasElement>(null);
+  const [invalid,setInvalid] = useState(false);
+  useLayoutEffect(() => {
+    const canvas = ref.current!;
+    let current = true;
+    async function draw() {
+      const bytes = Uint8Array.from(atob(data),c => c.charCodeAt(0));
+      const view = new DataView(bytes.buffer);
+      const width = view.getUint32(16);
+      if (view.getUint32(0) !== 0x89504e47 || view.getUint32(4) !== 0x0d0a1a0a ||
+          view.getUint32(8) !== 13 || view.getUint32(12) !== 0x49484452 ||
+          !width || width > 2048 || view.getUint32(20) !== width) throw new Error();
+      const bitmap = await createImageBitmap(new Blob([bytes],{type:"image/png"}));
+      if (current) {
+        canvas.width = canvas.height = width;
+        canvas.getContext("2d")!.drawImage(bitmap,0,0);
+      }
+      bitmap.close();
+    }
+    setInvalid(false);
+    void draw().catch(() => { if (current) setInvalid(true); });
+    return () => { current = false; canvas.width = 0; };
+  },[data]);
+  return <>
+    <canvas ref={ref} role="img" aria-label="账号登录二维码" hidden={invalid} className="size-48 max-w-full" />
+    {invalid && <p role="alert">无法显示登录码，请刷新二维码。</p>}
+  </>;
+}
+
+function Access({status,save}:{status:Status; save:(body:object)=>Promise<void>}) {
+  const [rows,setRows] = useState(status.peers);
+  const [voice,setVoice] = useState(status.voice);
+  const [busy,setBusy] = useState(false);
+  const [failed,setFailed] = useState(false);
+  const dirty = voice !== status.voice || rows.some((row,i) =>
+    (Object.keys(rights) as Array<keyof typeof rights>).some(right => row[right] !== status.peers[i]?.[right]));
+  async function submit() {
+    setBusy(true); setFailed(false);
+    const peers = rows.map(({id,receive,reply,answer,dial}) => ({id,receive,reply,answer,dial}));
+    try { await save({generation:status.generation,revision:status.revision,voice,peers}); }
+    catch { setFailed(true); }
+    finally { setBusy(false); }
+  }
+  const missing = voice !== null && !status.voices.includes(voice);
+  return <div className="grid min-w-0 gap-4">
+    {status.features.includes("voice") && <div className="grid min-w-0 gap-1">
+      <Picker label="实时语音插件" value={voice ?? "-"} disabled={busy} onChange={id => setVoice(id === "-" ? null : id)}
+        options={[["-","不使用语音"],...status.voices.map(id => [id,id] as const)]} />
+      {missing && <p role="alert">已选语音实例不可用，请重新选择。</p>}
+    </div>}
+    {status.features.includes("access") && <>
+      <div><strong>联系人权限</strong>
+        <p className="small-note">各项独立授权。允许后，由 PCS 自主决定何时使用。</p></div>
+      {rows.length === 0 && <p className="small-note">当前账号没有可授权的联系人。</p>}
+      <div className="divide-y divide-separator max-h-96 overflow-y-auto">
+        {rows.map(peer => <div key={peer.id} role="group" aria-label={peer.label} className="plugin-peer">
+          <div className="grid gap-1"><strong>{peer.label}</strong>
+            <small className="text-muted">{peer.kind === "direct" ? "私聊" : "群组"} · {peer.id}</small></div>
+          {(Object.keys(rights) as Array<keyof typeof rights>).map(right => peer.kind === "group" &&
+            (right === "dial" || right === "answer") ? null :
+            <FieldSwitch key={right} label={rights[right]} isSelected={peer[right]} isDisabled={busy}
+              onChange={value => setRows(old => old.map(row => row.id === peer.id ? {...row,[right]:value} : row))} />)}
+        </div>)}
+      </div>
+    </>}
+    {failed && <p role="alert">未能确认授权结果，请刷新状态后核对。</p>}
+    <div className="plugin-save">
+      <span className="small-note">{dirty ? "切换实例前请保存修改" : "权限版本 " + status.revision}</span>
+      <Button size="sm" isDisabled={!dirty || busy || missing} isPending={busy} onPress={() => void submit()}>保存通信权限</Button>
+    </div>
+  </div>;
+}

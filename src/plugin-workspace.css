@@ -54,8 +54,18 @@
 .plugin-field .form-flow { grid-template-columns: repeat(auto-fit,minmax(min(100%,10rem),1fr)); }
 .plugin-save { justify-content: flex-end; padding-top: 1rem; border-top: 1px solid var(--separator); }
 .plugin-save > .small-note { margin-inline-end: auto; }
+.plugin-peer {
+  display: grid;
+  grid-template-columns: minmax(0,1fr) repeat(4, minmax(6.5rem, auto));
+  gap: .75rem;
+  align-items: center;
+  padding: .875rem .25rem;
+  font-size: .875rem;
+}
 @container (max-width: 39rem) {
   .plugin-grid { grid-template-columns: minmax(0, 1fr); }
+  .plugin-peer { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .plugin-peer > div:first-child { grid-column: 1 / -1; }
 }
 @media (max-width: 55rem) {
   .plugin-workbench > .card__content { grid-template-columns: minmax(0,1fr); }

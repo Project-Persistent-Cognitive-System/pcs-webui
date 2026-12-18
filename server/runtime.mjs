@@ -28,10 +28,17 @@ const entityPath = /^\/api\/v1\/memory\/entities\/(?![^/]*\.\.)[a-zA-Z0-9_-][a-z
 // Keep each new operation explicit. Instance identifiers follow the package validator.
 const settingsPath = /^\/api\/v1\/plugins\/instances\/[a-z][a-z0-9_-]{0,23}\/settings$/;
 const settingsWrite = /^\/api\/v1\/plugins\/instances\/[a-z][a-z0-9_-]{0,23}\/(?:settings\/validate|credentials|resources)$/;
+const connectionPath = /^\/api\/v1\/plugins\/instances\/[a-z][a-z0-9_-]{0,23}\/(status|access|interactions)(?:\/([a-zA-Z0-9_-]{1,128})(\/respond)?)?$/;
 const revisionPath = /^\/api\/v1\/memory\/episodes\/[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}\/revisions$/i;
 const preferences = new Set(["/api/v1/telemetry/settings", "/api/v1/billing/rates"]);
 const operations = new Set(["/api/v1/telemetry/query", "/api/v1/billing/query", "/api/v1/memory/graph", "/api/v1/memory/episodes"]);
 function allowsWorkspaceOperation(method, path) {
+  const connection = connectionPath.exec(path);
+  if (connection) {
+    const [, operation, session, response] = connection;
+    if (operation !== "interactions") return !session && method === (operation === "status" ? "GET" : "PUT");
+    return !session || response ? method === "POST" : method === "GET" || method === "DELETE";
+  }
   if (method === "GET" || method === "PUT") {
     return preferences.has(path) || settingsPath.test(path) || (method === "GET" && path === "/api/v1/plugins/instances");
   }
@@ -110,7 +117,7 @@ export function createApp({ port, upstream, mode, dist }) {
       return c.json({ error: "PCS WebUI route not found" }, 404);
     }
 
-    if (["POST", "PUT"].includes(method)) {
+    if (["POST", "PUT", "DELETE"].includes(method)) {
       const type = c.req.header("Content-Type")?.split(";")[0]?.trim().toLowerCase();
       if (type !== "application/json") return c.json({ error: "JSON required" }, 415);
     }
@@ -154,7 +161,7 @@ async function forward(c, upstream) {
   }
   // Preserve the browser's verified same-origin intent at the upstream authority.
   if (c.req.header("Origin") !== undefined) headers.origin = upstream.origin;
-  const body = ["POST", "PUT"].includes(method) ? Buffer.from(await c.req.arrayBuffer()) : undefined;
+  const body = ["POST", "PUT", "DELETE"].includes(method) ? Buffer.from(await c.req.arrayBuffer()) : undefined;
   if (body) headers["content-length"] = String(body.byteLength);
 
   const response = await new Promise((resolve, reject) => {

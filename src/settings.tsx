@@ -6,14 +6,20 @@ import { InfoTip, PageHeading, StreamBadge } from "./presentation";
 import type { Stream } from "./telemetry";
 import { TotpPanel, type AuthPanelProps } from "./control-auth";
 
-export function Settings({ auth, stream, theme, onTheme }: {
-  auth: AuthPanelProps; stream: Stream; theme: "light" | "dark"; onTheme: () => void;
+export function Settings({ auth, stream, theme, onTheme, onAuthorize }: {
+  auth: AuthPanelProps; stream: Stream; theme: "light" | "dark"; onTheme: () => void; onAuthorize: () => void;
 }) {
   const { runtime, online, authorized } = auth;
   return <>
     <PageHeading title="系统设置" />
     <div className="two-columns">
-      <AuthPanel {...auth} />
+      {auth.status?.mode === "totp" && !auth.status.bound
+        ? <Card>
+          <Card.Header><Card.Title>绑定本地验证器</Card.Title></Card.Header>
+          <Card.Content>首次设置需要启动窗口中的一次性配对码和手机验证器。</Card.Content>
+          <Card.Footer><Button onPress={onAuthorize}><KeyRound />开始绑定</Button></Card.Footer>
+        </Card>
+        : <AuthPanel {...auth} />}
         <Card><Card.Header className="split-header"><Card.Title>运行连接</Card.Title><InfoTip label="本地测试态说明">隔离调试实例的专用回环入口提供免鉴权控制。该实例的普通入口仍提供公开观察。</InfoTip></Card.Header>
           <Card.Content><dl className="key-values">
             <div><dt>运行模式</dt><dd>{runtime?.mode === "mock" ? "Mock 演示" : runtime?.mode === "live" ? "真实 PCS" : "等待运行时"}</dd></div>

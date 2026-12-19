@@ -8,13 +8,13 @@ import openai from "@lobehub/icons-static-svg/icons/openai.svg?no-inline";
 import openrouter from "@lobehub/icons-static-svg/icons/openrouter.svg?no-inline";
 import qwen from "@lobehub/icons-static-svg/icons/qwen-color.svg?no-inline";
 import siliconcloud from "@lobehub/icons-static-svg/icons/siliconcloud-color.svg?no-inline";
+import typesafe from "@lobehub/icons-static-svg/icons/typesafeai.svg?no-inline";
 import vllm from "@lobehub/icons-static-svg/icons/vllm-color.svg?no-inline";
 import minimax from "@lobehub/icons-static-svg/icons/minimax-color.svg?no-inline";
 import mistral from "@lobehub/icons-static-svg/icons/mistral-color.svg?no-inline";
 import volcengine from "@lobehub/icons-static-svg/icons/volcengine-color.svg?no-inline";
 import xai from "@lobehub/icons-static-svg/icons/xai.svg?no-inline";
 import zhipu from "@lobehub/icons-static-svg/icons/zhipu-color.svg?no-inline";
-import { FlaskConical, ScanSearch, Server, Workflow } from "lucide-react";
 
 const brands = new Map<string, { src: string; monochrome?: boolean }>([
   ["openai", { src: openai, monochrome: true }],
@@ -29,6 +29,7 @@ const brands = new Map<string, { src: string; monochrome?: boolean }>([
   ["moonshot", { src: moonshot, monochrome: true }],
   ["ollama", { src: ollama, monochrome: true }],
   ["vllm", { src: vllm }],
+  ["typesafe_jev", { src: typesafe, monochrome: true }],
   ["zhipu", { src: zhipu }],
   ["volcengine", { src: volcengine }],
   ["minimax", { src: minimax }],
@@ -36,12 +37,18 @@ const brands = new Map<string, { src: string; monochrome?: boolean }>([
   ["xai", { src: xai, monochrome: true }],
 ]);
 
-const symbols = new Map([["typesafe_jev", ScanSearch], ["sglang", Workflow], ["mock", FlaskConical]]);
+// Resolve only local assets. A catalog key cannot name a URL, file or executable icon.
+const aliases = new Map([["gpt-live", "openai"], ["replay-gpt", "openai"], ["replay-moss", "moss-live"]]);
+const initials = new Map([["sglang", "SG"], ["mock", "MK"]]);
 
 export function ProviderMark({ id }: { id: string }) {
-  const brand = brands.get(id);
-  const Symbol = symbols.get(id) ?? Server;
+  const key = id.trim().toLowerCase();
+  const name = aliases.get(key) ?? key;
+  const brand = brands.get(name);
   return <span className="provider-mark" aria-hidden="true">
-    {brand ? <img src={brand.src} alt="" width={24} height={24} data-monochrome={brand.monochrome || undefined} /> : <Symbol strokeWidth={1.7} />}
+    {brand ? <img src={brand.src} alt="" width={24} height={24} data-monochrome={brand.monochrome || undefined} /> :
+      <span className="text-sm font-semibold leading-none tracking-tight">
+        {initials.get(name) ?? name.match(/[\p{L}\p{N}]/u)?.[0].toUpperCase() ?? "–"}
+      </span>}
   </span>;
 }

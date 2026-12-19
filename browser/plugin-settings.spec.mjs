@@ -40,6 +40,15 @@ test("cloud voice choices survive a reload and custom IDs stay with their provid
     return settings;
   }
   await open(page);
+  const services = page.getByRole("combobox",{name:"语音服务",exact:true});
+  await services.locator("xpath=../..").locator(".combo-box__trigger").click();
+  for (const name of ["GPT 离线回放","GPT Live 云端"]) {
+    await expect(page.getByRole("option",{name,exact:true}).locator('.provider-mark img[src*="/openai-"]')).toBeVisible();
+  }
+  for (const name of ["MOSS 离线回放","MOSS Live 云端"]) {
+    await expect(page.getByRole("option",{name,exact:true}).locator(".provider-mark")).toHaveText("M");
+  }
+  await page.keyboard.press("Escape");
   await cloud(page);
   await expect(moss).toHaveCount(0);
   await expect(mossId).toHaveCount(0);
@@ -122,6 +131,26 @@ test("voice settings require review, keep only host references and preserve draf
   await tab(page,"云端输入").click();
   await expect(button(page,"新建密钥")).toBeVisible();
   await expect(page.getByText("请填写必填项")).toBeVisible();
+});
+
+test("private catalogs may identify a brand but cannot supply a remote logo",async ({page}) => {
+  await page.route("**/plugins/instances/digest/settings",async route => {
+    const response = await route.fetch();
+    const json = await response.json();
+    const catalog = json.catalog.private;
+    catalog.providers[0].preset = "typesafe_jev";
+    catalog.models[0].preset = "deepseek";
+    catalog.providers.push({id:"custom",label:"Custom",logo:"https://invalid.example/fake.svg"});
+    catalog.models.push({id:"looks-like-gpt",provider:"custom",label:"GPT Live"});
+    json.settings.fallback.push("looks-like-gpt");
+    await route.fulfill({response,json});
+  });
+  await open(page);
+  await selectDigest(page);
+  const row = name => page.locator(".candidate-list li").filter({hasText:name}).locator(".provider-mark");
+  await expect(row("local-fast").locator('img[src*="/deepseek-color-"]')).toBeVisible();
+  await expect(row("local-long").locator('img[src*="/typesafeai-"]')).toBeVisible();
+  await expect(row("looks-like-gpt")).toHaveText("C");
 });
 
 test("a plugin can order its private candidates, reference published models and review reverse effects",async ({page}) => {

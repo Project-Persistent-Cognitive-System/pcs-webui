@@ -324,7 +324,7 @@ export function ProviderSection({ providers, models, routes, savedIds, bundle, p
       const title = str(provider.display_name) || id;
       return <Card className="provider-card relative" variant="secondary" key={id || index}>
         <Card.Header className="provider-card-header">
-          <ProviderMark id={preset?.id ?? id} />
+          <ProviderMark id={str(provider.preset) || id} />
           <div><Card.Title>{title || "新供应商"}</Card.Title><Card.Description>{[title !== id ? id : "", preset?.title || "自定义供应商"].filter(Boolean).join(" · ")}</Card.Description></div>
           <div className="provider-manage">
           <Button size="sm" isIconOnly variant="ghost" aria-label={"编辑 " + id} isDisabled={busy} onPress={() => open(provider, false)}><Pencil /></Button>

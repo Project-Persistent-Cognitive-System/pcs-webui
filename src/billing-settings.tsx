@@ -170,7 +170,7 @@ export function BillingSettings({ token, providers, models, presets, busy }: {
           const guide = data.support.find(s => s.preset === preset);
           const current = data.rates.find(r => r.provider_id === provider && r.model_id === model);
           return <div className="billing-rate" key={JSON.stringify([provider,model])}>
-            <div className="billing-model"><ProviderMark id={preset} />
+            <div className="billing-model"><ProviderMark id={preset || provider} />
               <span className="billing-identity"><strong>{model}</strong><small>{provider} · {remote}</small></span>
             </div>
             <Chip size="sm" variant="soft" color={current ? "accent" : "default"}>

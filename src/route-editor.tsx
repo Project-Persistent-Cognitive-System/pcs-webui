@@ -80,7 +80,7 @@ export function RouteEditor({ routes, publishedRoutes, models, providers, schema
     onChange({ ...routes, [role]: { models: [], fallback_to_offline: true, ...route, ...patch } });
   }
   const choices = models.map(model => {
-    const preset = str(providers.find(p => p.id === model.provider)?.preset);
+    const preset = str(providers.find(p => p.id === model.provider)?.preset) || str(model.provider);
     const badge = bridge(model) ? "LLM JSON 判别桥接" : undefined;
     return { id: str(model.id), label: str(model.id) + (badge ? " · " + badge : ""), detail: str(model.provider), preset, badge };
   });

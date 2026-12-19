@@ -269,7 +269,7 @@ export function ModelCatalogSection({ models, providers, routes, schema, lockedD
     {!models.length && <p className="empty-copy">模型目录为空。点击“添加模型”，从供应商拉取模型列表。</p>}
     {models.length > 0 && !groups.length && <p className="empty-state">没有符合筛选的模型</p>}
     {groups.map((group) => <div key={group.id || "orphan"} className="model-group" role="group" aria-label={"供应商 " + (group.id || "未关联")}>
-      <h4><ProviderMark id={group.preset} /><span className="wrap-anywhere">{group.id || "未关联供应商"}</span>
+      <h4><ProviderMark id={group.preset || group.id} /><span className="wrap-anywhere">{group.id || "未关联供应商"}</span>
         {!savedIds.includes(group.id) ? <small className="small-note">请先保存供应商，再补全资料</small> :
           group.rows.length > 1 && <Button className="ml-auto" variant="ghost" size="sm" isDisabled={busy}
             onPress={() => setReview({ id: group.id, models: group.rows, version: lookup.version })}>

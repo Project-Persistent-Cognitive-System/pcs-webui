@@ -117,7 +117,9 @@ WebUI 根据 PCS 返回的关联标识汇聚认知波次。没有因果标识的
 - **记忆纠偏**　召回后点实体芯片或图中人物可筛选情景。确认「标记过期」后，该情景退出默认召回，可开启「包含已过期」复查。在实体画像抽屉里编辑公开画像和可见分片，保存后从控制面读回。
 - **多身份沙盒**　在对话输入区选择测试发言身份。群内同伴和外部访客可填写发言者锚点。分句通过 SSE 逐步显示，核验后由场域快照中的归档消息接替。
 
-供应商卡片与预设库共用[图标映射](src/provider-mark.tsx)。品牌 SVG 按需取自 [Lobe Icons](https://github.com/lobehub/lobe-icons)，由本地网关提供。TypeSafe Jev、SGLang 和 Mock 分别使用 Lucide 的 `ScanSearch`、`Workflow` 和 `FlaskConical` 通用图标。
+供应商、模型分组、候选链、费率和插件目录共用[本地图标映射](src/provider-mark.tsx)。20 个预设中 18 个使用 [Lobe Icons](https://github.com/lobehub/lobe-icons) 的同源 SVG，包括 TypeSafe Jev。单色图标随主题切换。GPT Live 和对应回放使用 OpenAI 标志。SGLang、Mock 与 MOSS 使用字标，避免将[限制商业用途的 SGLang 标志](https://github.com/sgl-project/sglang/issues/10698)或[未确认再分发许可的 MOSS Live 标志](https://github.com/OpenMOSS/MOSS-Live)打入安装包。
+
+图标优先按供应商的 `preset` 匹配，缺省时按供应商 ID 精确匹配。插件目录响应中的模型若带有 `preset`，优先用于该模型的图标。未知标识仅取首个字母或数字。图标选择不读取远程图片、不依据兼容协议或模型名称判断厂商，也不改变计费、路由和授权。
 
 ## 主题配色
 

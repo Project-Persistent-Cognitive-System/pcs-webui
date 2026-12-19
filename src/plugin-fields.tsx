@@ -56,9 +56,9 @@ function arrayOfStrings(value: unknown) {
 function CatalogField({doc, field, values, disabled, onChange}: FieldProps) {
   const { providers, models } = pluginCatalog(doc, field, values);
   const isProvider = field.widget === "provider-picker";
-  const providerChoices = providers.map(p => ({id:p.id, label:p.label || p.id, preset:p.preset ?? p.id}));
+  const providerChoices = providers.map(p => ({id:p.id, label:p.label || p.id, preset:p.preset || p.id}));
   const modelChoices = models.map(m => ({
-    id:m.id, label:m.label || m.id, preset:providers.find(p => p.id === m.provider)?.preset ?? m.provider,
+    id:m.id, label:m.label || m.id, preset:m.preset || providers.find(p => p.id === m.provider)?.preset || m.provider,
     detail:[m.provider, m.kind].filter(Boolean).join(" · "),
   }));
   const choices = isProvider ? providerChoices : modelChoices;

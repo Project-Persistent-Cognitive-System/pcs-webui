@@ -19,11 +19,13 @@ const statusSchema = z.object({
 const interactionSchema = z.object({
   generation:identifier, session:z.string().regex(/^[a-zA-Z0-9_-]{1,128}$/),
   state:z.enum(["waiting","scanned","expired","online","offline","error","cancelled"]),
-  qr_png:z.string().max(1024*1024).nullish(), expires_ms:z.number().int().nonnegative().nullish(),
+  qr_png:z.string().max(60000).nullish(), expires_ms:z.number().int().nonnegative().nullish(),
+  expires_in_ms:z.number().int().min(0).max(900000).nullish(),
   reason:z.string().max(512).nullish(),
 });
 type Status = z.infer<typeof statusSchema>;
-type Session = z.infer<typeof interactionSchema>;
+type Interaction = z.infer<typeof interactionSchema>;
+type Session = Pick<Interaction,"state"|"reason"|"qr_png"> & {deadline:number};
 type Connection = {instance:string; generation:string; token:string; onRefresh:()=>void};
 const labels = {waiting:"请使用手机扫码",scanned:"已扫码，请在手机上确认",online:"已连接",offline:"未连接",
   expired:"二维码已过期",cancelled:"已取消",error:"连接异常"};
@@ -82,6 +84,21 @@ export function PluginConnection({instance,generation,token,onRefresh}:Connectio
   </section>;
 }
 
+// Use the host's remaining lifetime from the *start* of the request. A forwarded
+// browser can have a different wall clock. A poll can shorten, never renew, a code.
+function loginView(previous:Session|undefined, next:Interaction, started:number):Session {
+  const now = performance.now();
+  const until = next.expires_in_ms != null ? started + next.expires_in_ms :
+    next.expires_ms != null ? now + (next.expires_ms - Date.now()) : undefined;
+  const deadline = Math.min(previous?.deadline ?? started + 900000, until ?? Infinity);
+  if (next.state === "expired" || deadline <= now) return {state:"expired",deadline};
+  // A delayed waiting event must not restore pixels once the phone has scanned.
+  if (previous?.state === "scanned" && next.state === "waiting") return {...previous,deadline};
+  if (next.state !== "waiting") return {state:next.state,reason:next.reason,deadline};
+  if (next.qr_png && until === undefined && !previous?.qr_png) throw new Error();
+  return {state:"waiting",reason:next.reason,deadline,qr_png:next.qr_png ?? previous?.qr_png};
+}
+
 function Login({online,path,token,generation,refresh}:{
   online:boolean; path:string; token:string; generation:string; refresh:()=>void;
 }) {
@@ -101,7 +118,7 @@ function Login({online,path,token,generation,refresh}:{
       active.epoch++;
       if (active.session) release(active.session);
       active.session = undefined;
-      setSession(undefined);
+      setSession(undefined); setBusy(false); setConfirm(false);
     };
     window.addEventListener("pagehide",cleanup);
     return () => { window.removeEventListener("pagehide",cleanup); cleanup(); };
@@ -114,7 +131,11 @@ function Login({online,path,token,generation,refresh}:{
     const start = action === "login" || action === "logout";
     const polling = action === "poll";
     const suffix = start ? "" : "/" + id + (polling ? "" : "/respond");
-    if (!polling) { setBusy(true); setConfirm(false); setMessage(""); }
+    if (!polling) {
+      setBusy(true); setConfirm(false); setMessage("");
+      if (id) setSession(old => old && {state:old.state,deadline:old.deadline});
+    }
+    const started = performance.now();
     try {
       const next = await api(path+suffix,{token,schema:interactionSchema,
         body:start ? {generation,kind:action} : polling ? undefined : {generation,action}});
@@ -125,8 +146,7 @@ function Login({online,path,token,generation,refresh}:{
       if (next.generation !== generation || (!start && next.session !== id)) throw new Error();
       if (["waiting","scanned","expired"].includes(next.state)) {
         active.session = next.session;
-        setSession({...next, expires_ms:next.expires_ms ?? (polling ? session?.expires_ms : undefined),
-          qr_png:next.state === "waiting" ? next.qr_png ?? (polling ? session?.qr_png : undefined) : undefined});
+        setSession(loginView(polling ? session : undefined,next,started));
       } else {
         release(next.session);
         active.session = undefined;
@@ -136,7 +156,7 @@ function Login({online,path,token,generation,refresh}:{
       }
     } catch {
       if (active.epoch !== epoch) return;
-      if (id) release(id);
+      if (active.session) release(active.session);
       active.session = undefined;
       setSession(undefined);
       setMessage("交互已中断，请核对连接状态后重试。");
@@ -147,17 +167,18 @@ function Login({online,path,token,generation,refresh}:{
     if (busy || !session || session.state === "expired") return;
     const poll = window.setTimeout(() => void exchange("poll"),1000);
     // A slow poll must not extend the lifetime of the pixels.
-    const expiry = session.expires_ms == null ? undefined : window.setTimeout(() => {
+    const expiry = window.setTimeout(() => {
       owner.current.epoch++;
-      setSession({...session,state:"expired",qr_png:undefined,reason:undefined});
-    },Math.max(0, Math.min(session.expires_ms - Date.now(),2147483647)));
+      setSession({state:"expired",deadline:session.deadline});
+    },Math.max(0, session.deadline - performance.now()));
     return () => { clearTimeout(poll); clearTimeout(expiry); };
   },[busy,session]);
 
   return <div className="grid gap-3">
     {session && <div className="wrap-actions">
       {session.qr_png && !busy && <LoginCode data={session.qr_png} />}
-      <div className="grid gap-1"><strong role="status">{labels[session.state]}</strong>
+      <div className="grid gap-1"><strong role="status">{busy ? "正在处理…" : session.state === "waiting" && !session.qr_png
+        ? "正在获取登录码…" : labels[session.state]}</strong>
         {session.reason && <p className="small-note">{session.reason}</p>}
       </div>
     </div>}

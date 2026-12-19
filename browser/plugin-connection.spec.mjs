@@ -83,6 +83,73 @@ test("expiry removes QR pixels, refresh and cancel close the session, switching 
   await expect(page.getByText("账号连接")).toHaveCount(0);
 });
 
+test("a delayed one-shot code survives status-only polls, never refresh or scan",async ({page}) => {
+  let sample, refreshed = false, polls = 0;
+  const pending = "正在获取登录码…";
+  const scanned = "已扫码，请在手机上确认";
+  await page.route(/\/chat\/interactions(?:\/.*)?$/,async route => {
+    const method = route.request().method();
+    if (method === "DELETE") return route.continue();
+    if (method === "POST") {
+      const response = await route.fetch();
+      refreshed = !!sample;
+      sample = {...await response.json(),expires_ms:Date.now()-120000,expires_in_ms:30000};
+      polls = 0;
+      return route.fulfill({response,json:{...sample,qr_png:undefined}});
+    }
+    polls++;
+    if (polls === 1) return route.fulfill({json:sample});
+    const {generation,session} = sample;
+    if (!refreshed) return route.fulfill({json:{generation,session,state:"waiting",reason:"等待确认"}});
+    if (polls === 2) return route.fulfill({json:{generation,session,state:"scanned"}});
+    return route.fulfill({json:sample}); // Out-of-order provider callback after scanning.
+  });
+  await open(page);
+  await button(page,"扫码登录").click();
+  await expect(page.getByText(pending)).toBeVisible();
+  await expect(code(page)).toHaveCount(0);
+  await expect(code(page)).toBeVisible();
+  await expect(page.getByText("等待确认",{exact:true})).toBeVisible();
+  await expect(code(page)).toBeVisible();
+  await button(page,"刷新二维码").click();
+  await expect(page.getByText(pending)).toBeVisible();
+  await expect(code(page)).toHaveCount(0);
+  await expect(code(page)).toBeVisible();
+  await expect(page.getByText(scanned)).toBeVisible();
+  await expect(code(page)).toHaveCount(0);
+  await expect.poll(() => polls).toBeGreaterThanOrEqual(4);
+  await expect(page.getByText(scanned)).toBeVisible();
+  await expect(code(page)).toHaveCount(0);
+  await page.getByRole("option",{name:/digest/}).click();
+});
+
+test("relative expiry accounts for a slow tunnel and cannot be extended by polls",async ({page}) => {
+  await page.clock.install();
+  let sample;
+  await page.route(/\/chat\/interactions(?:\/.*)?$/,async route => {
+    const method = route.request().method();
+    if (method === "DELETE") return route.continue();
+    if (method === "POST") {
+      const response = await route.fetch();
+      if (sample) await page.clock.fastForward(6000);
+      sample = {...await response.json(),expires_ms:Date.now()+120000,expires_in_ms:5000};
+      return route.fulfill({response,json:sample});
+    }
+    return route.fulfill({json:{...sample,expires_in_ms:60000,reason:"仍在等待"}});
+  });
+  await login(page);
+  await expect(page.getByText("仍在等待")).toBeVisible();
+  await page.clock.fastForward(6000);
+  await expect(page.getByText("二维码已过期")).toBeVisible();
+  await expect(code(page)).toHaveCount(0);
+  await button(page,"刷新二维码").click();
+  await expect.poll(() => page.getByText("二维码已过期").count()).toBe(1);
+  await expect(button(page,"刷新二维码")).toBeEnabled();
+  await expect(page.getByText("二维码已过期")).toBeVisible();
+  await expect(code(page)).toHaveCount(0);
+  await page.getByRole("option",{name:/digest/}).click();
+});
+
 test("a conflicting full access submission reloads the server revision without retrying",async ({page,allowedNetworkErrors}) => {
   await login(page);
   await expect(peer(page,"林溪")).toBeVisible();

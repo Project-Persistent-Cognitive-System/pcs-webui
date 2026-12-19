@@ -18,6 +18,60 @@ async function choose(page,label,option) {
 const selectDigest = page => page.getByRole("option",{name:/digest/}).click();
 const cloud = page => choose(page,"语音服务","GPT Live 云端");
 
+test("cloud voice choices survive a reload and custom IDs stay with their provider",async ({page}) => {
+  const gpt = page.getByRole("combobox",{name:"GPT 音色",exact:true});
+  const moss = page.getByRole("button",{name:/MOSS 音色/});
+  const gptId = page.getByLabel("GPT 自定义音色 ID（可选）",{exact:true});
+  const mossId = page.getByLabel("MOSS 音色 ID（可选）",{exact:true});
+  async function saveVoice(provider) {
+    await tab(page,"云端输入").click();
+    await button(page,"新建密钥").click();
+    await page.getByLabel("插件专用密钥",{exact:true}).fill("mock-only-" + provider);
+    await button(page,"保存密钥").click();
+    await expect(button(page,"更换密钥")).toBeVisible();
+    await tab(page,"语音会话").click();
+    await button(page,"预览修改").click();
+    const saved = page.waitForResponse(r => r.url().endsWith("/studio/settings") && r.request().method()==="PUT");
+    await button(page,"确认保存").click();
+    await expect(page.getByText("已与实例配置同步")).toBeVisible();
+    const {settings} = (await saved).request().postDataJSON();
+    expect(settings).toMatchObject({provider,realtime:true,credential_file:expect.stringMatching(/^pcs-ref:/)});
+    await open(page);
+    return settings;
+  }
+  await open(page);
+  await cloud(page);
+  await expect(moss).toHaveCount(0);
+  await expect(mossId).toHaveCount(0);
+  await page.getByText("实时媒体端口",{exact:true}).click();
+  await expect(gpt).toHaveValue("marin");
+  await gpt.fill("yom");
+  await page.getByRole("option",{name:"yomna",exact:true}).click();
+  await gptId.fill("voice_synthetic");
+  const first = await saveVoice("gpt-live");
+  expect(first).toMatchObject({voice:"yomna",gpt_voice_id:"voice_synthetic"});
+  expect(first).not.toHaveProperty("moss_voice");
+  await expect(gpt).toHaveValue("yomna");
+  await expect(gptId).toHaveValue("voice_synthetic");
+  await choose(page,"语音服务","MOSS Live 云端");
+  await expect(gpt).toHaveCount(0);
+  await expect(gptId).toHaveCount(0);
+  await expect(moss).toContainText("服务默认");
+  await moss.click();
+  await expect(page.getByRole("option",{name:"暖暖",exact:true})).toBeVisible();
+  await page.getByRole("option",{name:"沐沐",exact:true}).click();
+  await mossId.fill("synthetic");
+  await mossId.clear();
+  const second = await saveVoice("moss-live");
+  expect(second.credential_file).not.toEqual(first.credential_file);
+  expect(second).not.toHaveProperty("voice");
+  expect(second).not.toHaveProperty("gpt_voice_id");
+  expect(second.moss_voice).toBe("沐沐");
+  expect(second.moss_voice_id ?? "").toBe("");
+  await expect(moss).toContainText("沐沐");
+  await expect(mossId).toHaveValue("");
+});
+
 test("voice settings require review, keep only host references and preserve drafts across pages",async ({page}) => {
   const writes = [];
   page.on("request",r => {

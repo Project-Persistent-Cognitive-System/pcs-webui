@@ -104,12 +104,25 @@ test("voice settings omit hidden values, require new credentials on changes and 
   const live = updateField(doc,pluginDefaults(doc),"provider","gpt-live");
   assert.equal(live.voice,"marin");
   live.credential_file=reply.reference;
-  const switched = updateField(doc,live,"provider","moss-live");
+  const gpt = fieldsOf(doc).find(f => f.key === "voice");
+  const options = doc.settings_schema.properties.voice.enum;
+  assert.ok(options.length > 32);
+  assert.ok(options.includes("bailin") && options.includes("tanyang"));
+  for (const voice of options) assert.equal(fieldError(doc,gpt,{...live,voice}),undefined);
+  assert.ok(fieldError(doc,gpt,{...live,voice:"unknown-voice"}));
+  const switched = updateField(doc,{...live,gpt_voice_id:"voice_example"},"provider","moss-live");
   assert.equal(switched.credential_file,undefined);
   assert.equal(switched.voice,undefined);
+  assert.equal(switched.gpt_voice_id,undefined);
+  assert.equal(switched.moss_voice,"服务默认");
+  const back = updateField(doc,{...switched,moss_voice:"暖暖",moss_voice_id:"example"},"provider","gpt-live");
+  assert.equal(back.voice,"marin");
+  assert.equal(back.moss_voice,undefined);
+  assert.equal(back.moss_voice_id,undefined);
   assert.equal(changedSettings(doc,live).some(f=>f.key==="credential_file"),true);
   const offline = updateField(doc,live,"provider","replay-moss");
-  assert.deepEqual(settingsPayload(doc,{...offline,unauthorized:"extra",credential_file:reply.reference}),{provider:"replay-moss",realtime:false});
+  assert.deepEqual(settingsPayload(doc,{...offline,unauthorized:"extra",credential_file:reply.reference,
+    voice:"bailin",gpt_voice_id:"hidden"}),{provider:"replay-moss",realtime:false,moss_voice:"服务默认"});
   const draft={revision:doc.revision,settings:{provider:"replay-gpt"}};
   assert.equal((await get(path+"settings","PUT",draft)).status,422);
   assert.equal((await get(path+"settings","PUT",{...draft,confirm:true})).status,200);

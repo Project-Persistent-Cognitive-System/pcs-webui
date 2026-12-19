@@ -389,7 +389,7 @@ export class ApiError extends Error {
 
 export async function api<T>(path: string, options: {
   schema?: z.ZodType<T>;
-  token?: string; signal?: AbortSignal; body?: object; method?: "POST" | "PUT"; expected?: number;
+  token?: string; signal?: AbortSignal; body?: object; method?: "POST" | "PUT" | "DELETE"; expected?: number;
   pendingEvidenceId?: string;
 }): Promise<T> {
   const headers = new Headers();
@@ -399,7 +399,7 @@ export async function api<T>(path: string, options: {
   const response = await fetch(pathname, {
     method: options.method ?? (options.body === undefined ? "GET" : "POST"),
     body: options.body === undefined ? undefined : JSON.stringify(options.body),
-    headers, signal: options.signal, cache: "no-store", redirect: "error",
+    headers, signal: options.signal, cache: "no-store", redirect: "error", keepalive: options.method === "DELETE",
   });
   if (!response.ok) throw new ApiError(response.status, await response.json().catch(() => null), [options.token ?? ""]);
   if (options.expected !== undefined && response.status !== options.expected) {

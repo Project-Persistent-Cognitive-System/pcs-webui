@@ -1,5 +1,6 @@
 import { createHash, randomUUID } from "node:crypto";
 import voice from "./voice-manifest.json" with { type: "json" };
+import { createConnectionMock } from "./mock-connection.mjs";
 
 // Exercise the same schema as the packaged voice plugin plus an independent AI catalog.
 const assistant = {
@@ -43,10 +44,12 @@ export function createPluginMock(getModels) {
     ["studio",{manifest:voice,arena:"private",generation:"019b6000-1000-7000-8000-000000000003",settings:{provider:"replay-moss"}}],
     ["digest",{manifest:assistant,arena:"group",generation:randomUUID(),settings:{title:"每日摘要",published:false,
       fallback:["local-fast","local-long"],formats:["text"],generation:{temperature:0.5},price:"standard"}}],
+    ["chat",{manifest:{id:"demo-connector",version:"1.0"},arena:"private",generation:randomUUID()}],
   ]);
+  const connection = createConnectionMock(instances.get("chat").generation, ["studio"]);
   const refs = new Map();
   function describe(instance, item) {
-    return {instance,id:item.manifest.id,arena:item.arena,version:item.manifest.version,generation:item.generation,state:"active",configurable:true};
+    return {instance,id:item.manifest.id,arena:item.arena,version:item.manifest.version,generation:item.generation,state:"active",configurable:Boolean(item.settings)};
   }
   function document(instance,item) {
     const {manifest,settings} = item;
@@ -61,6 +64,10 @@ export function createPluginMock(getModels) {
     const [,instance,action] = path.match(/^\/api\/v1\/plugins\/instances\/([^/]+)\/(.+)$/) ?? [];
     const item = instances.get(instance);
     if (!item) return c.body(null,404);
+    if (instance === "chat") return connection(c,action,body);
+    if (action === "status") return c.json({generation:item.generation,state:"offline",features:[],
+      peers:[],voices:[],voice:null,revision:0});
+    if (action === "access" || action.startsWith("interactions")) return c.body(null,404);
     const doc = document(instance,item);
     if (c.req.method === "GET") return c.json(doc);
     if (body.revision !== doc.revision) return c.body(null,409);
@@ -83,10 +90,13 @@ export function createPluginMock(getModels) {
     const errors = [];
     if (item.manifest === voice) {
       if (!doc.settings_schema.properties.provider.enum.includes(next.provider)) return reject();
+      if (next.realtime !== undefined && typeof next.realtime !== "boolean") return reject();
+      if (next.realtime && next.input_pcm !== undefined) errors.push("实时会话前请先解绑回放音频。");
       if (next.provider.endsWith("-live")) {
-        for (const field of ["credential_file","input_pcm"]) {
+        for (const field of next.realtime ? ["credential_file"] : ["credential_file","input_pcm"]) {
           const ref = refs.get(next[field]);
-          if (ref?.instance !== instance || ref.field !== field) errors.push("云端模式需要本实例托管的密钥与音频。");
+          if (ref?.instance !== instance || ref.field !== field) errors.push(field === "input_pcm" ?
+            "云端文件回放需要本实例托管的音频。" : "云端模式需要本实例托管的密钥。");
         }
         if (next.provider !== item.settings.provider && next.credential_file === item.settings.credential_file) errors.push("请为新供应商设置专用密钥。");
       }
@@ -110,6 +120,7 @@ export function createPluginMock(getModels) {
     const impacts = [];
     for (const [instance, item] of instances) {
       const {settings,manifest} = item;
+      if (!settings) continue;
       for (const f of manifest.ui_schema.pages.flatMap(page => page.groups.flatMap(group => group.fields))) {
         if (f.source !== "pcs" || !settings[f.key]) continue;
         const kind = f.widget === "provider-picker" ? "provider" : "model";

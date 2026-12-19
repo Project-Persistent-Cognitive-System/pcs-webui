@@ -123,7 +123,7 @@ export default function App() {
   const [authOpen, setAuthOpen] = useState(false);
   const prompted = useRef(false);
   useEffect(() => {
-    if (!prompted.current && authStatus?.mode === "totp" && !authStatus.bound) {
+    if (!prompted.current && authStatus?.mode === "totp" && !authStatus.bound && !authStatus.authenticated) {
       prompted.current = true;
       setAuthOpen(true);
     }
@@ -155,12 +155,15 @@ export default function App() {
           <Button isIconOnly size="sm" variant="ghost" aria-label={themeLabel} onPress={toggleTheme}>{theme === "light" ? <Moon /> : <Sun />}</Button>
           <Button size="sm" variant={principal ? "secondary" : "primary"} onPress={() => setAuthOpen(true)}><KeyRound />{principal ? "已授权" : authStatus?.mode === "totp" ? (authStatus.bound ? "动态码登录" : "绑定验证器") : "令牌设置"}</Button></div>
       </header>
-      <Modal.Backdrop isOpen={authOpen} onOpenChange={setAuthOpen}><Modal.Container><Modal.Dialog><Modal.CloseTrigger /><Modal.Header><Modal.Heading>访问授权</Modal.Heading></Modal.Header><Modal.Body>
-        <AuthPanel {...authorization} onSession={(value, lifetime) => {
+      <Modal.Backdrop isOpen={authOpen} onOpenChange={setAuthOpen}><Modal.Container><Modal.Dialog><Modal.CloseTrigger /><Modal.Header><Modal.Heading>
+        {authStatus?.mode === "totp" && !authStatus.bound ? "访问授权 · 绑定验证器" : "访问授权"}
+      </Modal.Heading></Modal.Header><Modal.Body>
+        {authOpen && <AuthPanel {...authorization} onSession={(value, lifetime) => {
           changeToken(value, lifetime);
           setAuthOpen(false);
-          toast.info(value ? (lifetime ? "已登录" : "已提交令牌") : "已退出授权");
-        }} /></Modal.Body></Modal.Dialog></Modal.Container></Modal.Backdrop>
+          const login = authStatus?.bound ? "已登录" : "验证器已绑定，已登录";
+          toast.info(value ? (lifetime ? login : "已提交令牌") : "已退出授权");
+        }} />}</Modal.Body></Modal.Dialog></Modal.Container></Modal.Backdrop>
       <main className="mx-auto flex w-full max-w-[1540px] min-w-0 flex-col gap-6 px-4 pt-3 pb-9 sm:px-7 lg:px-8 xl:px-10">
         {page === "telemetry" && <Tabs className="self-start" selectedKey={settings ? "settings" : reviewing ? "agency" : "events"}
           onSelectionChange={key => navigate(key === "settings" ? paths.settings : key === "agency" ? paths.telemetry + "?view=agency" : paths.telemetry)}>
@@ -186,7 +189,7 @@ export default function App() {
           {reviewing && principal ? <AgencyReview key={telemetry.scope + search.toString()} token={token} principal={principal} telemetry={telemetry} params={search} /> :
             <Telemetry key={telemetry.scope} token={token} authorized={Boolean(principal)} telemetry={telemetry} />}
         </Suspense>}
-        {page === "telemetry" && settings && <Settings auth={authorization} stream={telemetry} theme={theme} onTheme={toggleTheme} />}
+        {page === "telemetry" && settings && <Settings auth={authorization} stream={telemetry} theme={theme} onTheme={toggleTheme} onAuthorize={() => setAuthOpen(true)} />}
       </main>
     </div>
   </div>;

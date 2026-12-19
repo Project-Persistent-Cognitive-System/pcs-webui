@@ -1,7 +1,7 @@
 {
   "version": 1,
   "created_at": "2026-12-16T00:43:00Z",
-  "updated_at": "2026-12-19T18:48:28Z",
+  "updated_at": "2026-12-19T18:57:30Z",
   "files": {
     ".codex/config.toml": {
       "role": "index",
@@ -47,9 +47,9 @@
     },
     "README.md": {
       "role": "index",
-      "sha256": "6002a825292101405f8e8bb3360cf171f52f1e85cf6937999975d602d0bfcf09",
-      "size": 19817,
-      "normalized_sha256": "6002a825292101405f8e8bb3360cf171f52f1e85cf6937999975d602d0bfcf09"
+      "sha256": "f00017006e5a0358a24351f9554ac529bc975829b6bf182aa2e94577ef53b447",
+      "size": 20271,
+      "normalized_sha256": "f00017006e5a0358a24351f9554ac529bc975829b6bf182aa2e94577ef53b447"
     },
     "THIRD-PARTY.txt": {
       "role": "index",
@@ -59,9 +59,9 @@
     },
     "aoci.code.txt": {
       "role": "index",
-      "sha256": "ce63c1efdbb5377e96e285f812456346a940e0cd2e5c794a0bc66191e5dc374c",
-      "size": 54934,
-      "normalized_sha256": "ce63c1efdbb5377e96e285f812456346a940e0cd2e5c794a0bc66191e5dc374c"
+      "sha256": "914158c715f9cae19d9276999b5aedefb3d9d2816a54cdd29ab694de172d7c3a",
+      "size": 55234,
+      "normalized_sha256": "914158c715f9cae19d9276999b5aedefb3d9d2816a54cdd29ab694de172d7c3a"
     },
     "aoci.meta.txt": {
       "role": "index",
@@ -131,9 +131,9 @@
     },
     "browser/plugin-connection.spec.mjs": {
       "role": "index",
-      "sha256": "660dbd155af08031716a6dd4b217da8d845298a4c51fadb77c7a61bc8aa57339",
-      "size": 13155,
-      "normalized_sha256": "660dbd155af08031716a6dd4b217da8d845298a4c51fadb77c7a61bc8aa57339"
+      "sha256": "c9b0dc513ce35a48ed997001995069afb6878ad29b4482bce2a8f566b392edd4",
+      "size": 17613,
+      "normalized_sha256": "c9b0dc513ce35a48ed997001995069afb6878ad29b4482bce2a8f566b392edd4"
     },
     "browser/plugin-settings.spec.mjs": {
       "role": "index",
@@ -549,9 +549,9 @@
     },
     "src/plugin-connection.tsx": {
       "role": "index",
-      "sha256": "6315c4f3aeff63ae8dcb2f5e5b3febd3cb5e289783f98ec532dae34fbcc7b805",
-      "size": 16405,
-      "normalized_sha256": "6315c4f3aeff63ae8dcb2f5e5b3febd3cb5e289783f98ec532dae34fbcc7b805"
+      "sha256": "bce3b16531612d3d8db4414bd3056a48422ad2066e8d2388d0d5f012541430ae",
+      "size": 19337,
+      "normalized_sha256": "bce3b16531612d3d8db4414bd3056a48422ad2066e8d2388d0d5f012541430ae"
     },
     "src/plugin-fields.tsx": {
       "role": "index",

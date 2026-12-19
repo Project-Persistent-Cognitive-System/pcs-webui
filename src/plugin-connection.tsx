@@ -30,9 +30,27 @@ type Connection = {instance:string; generation:string; token:string; onRefresh:(
 const labels = {waiting:"请使用手机扫码",scanned:"已扫码，请在手机上确认",online:"已连接",offline:"未连接",
   expired:"二维码已过期",cancelled:"已取消",error:"连接异常"};
 const rights = {receive:"收信",reply:"回信",answer:"接听",dial:"主动拨号"};
+type Right = keyof typeof rights;
+const rightKeys = Object.keys(rights) as Right[];
+type AccessRequest = Pick<Status,"generation"|"revision"|"voice"> & {
+  peers: Array<Pick<Status["peers"][number],"id"|Right>>;
+};
+type AccessDraft = {read:number; voice?:string|null; edits?:Map<string,Partial<Record<Right,boolean>>>};
+class GrantMismatch extends Error {}
+
+function matchesGrants(sent:AccessRequest, next:Status) {
+  if (sent.voice !== next.voice || sent.peers.length !== next.peers.length) return false;
+  // The status schema rejects duplicate IDs. Display names and directory order can change.
+  const returned = new Map(next.peers.map(peer => [peer.id,peer]));
+  return sent.peers.every(peer => {
+    const actual = returned.get(peer.id);
+    return actual && rightKeys.every(right => actual[right] === peer[right]);
+  });
+}
 
 // Never put the gateway's response body, provider error, or contact identifiers in an alert.
 function accessError(error:unknown) {
+  if (error instanceof GrantMismatch) return "授权回执与提交内容不一致，请刷新状态核对实际权限。（HTTP 200）";
   if (error instanceof ApiError) {
     const messages:Record<number,string> = {
       401:"控制台授权已失效，请重新登录。",
@@ -55,6 +73,8 @@ function accessError(error:unknown) {
 
 export function PluginConnection({instance,generation,token,onRefresh}:Connection) {
   const client = useQueryClient();
+  const [read,setRead] = useState(0);
+  const [saving,setSaving] = useState(false);
   const path = "/plugins/instances/" + instance;
   const key = ["pcs","plugins","status",instance,generation];
   const query = useQuery({queryKey:key, retry:false, gcTime:0, refetchOnWindowFocus:false,
@@ -75,6 +95,10 @@ export function PluginConnection({instance,generation,token,onRefresh}:Connectio
   </div>;
   if (!status) return null;
   const online = status.state === "online";
+  async function refreshStatus() {
+    const result = await query.refetch();
+    if (result.isSuccess) setRead(previous => previous+1);
+  }
   return <section aria-label="账号与通信" className="plugin-group grid min-w-0 gap-4">
     <div className="plugin-overview">
       <div className="wrap-actions"><strong>账号连接</strong>
@@ -82,7 +106,7 @@ export function PluginConnection({instance,generation,token,onRefresh}:Connectio
           ? labels[status.state as keyof typeof labels] : status.state}</Chip>
         {status.account && <span className="text-sm">{status.account}</span>}
       </div>
-      <Button size="sm" variant="ghost" isPending={query.isFetching} onPress={() => void query.refetch()}>
+      <Button size="sm" variant="ghost" isDisabled={saving} isPending={query.isFetching} onPress={() => void refreshStatus()}>
         <RefreshCw />刷新状态
       </Button>
     </div>
@@ -91,17 +115,20 @@ export function PluginConnection({instance,generation,token,onRefresh}:Connectio
       path={path+"/interactions"} refresh={() => void query.refetch()} />}
     {(status.features.includes("access") || status.features.includes("voice")) &&
       (online || status.peers.length > 0 || !status.features.includes("login")) &&
-      <Access key={status.revision} status={status} save={async body => {
+      <Access key={JSON.stringify([status.account,status.revision])} status={status} read={read}
+        saving={saving} refreshing={query.isFetching} save={async body => {
+        setSaving(true);
         try {
           const next = await api(path+"/access",{method:"PUT",token,body,schema:statusSchema,expected:200});
           if (next.generation !== generation || next.revision <= status.revision) throw new Error();
+          if (!matchesGrants(body,next)) throw new GrantMismatch();
           client.setQueryData(key,next);
           toast.success("通信权限已更新");
         } catch (error) {
           if (!(error instanceof ApiError && error.status === 409)) throw error;
           toast.warning("权限或实例已变更，正在重新读取，请核对后再编辑。（HTTP 409）");
           onRefresh();
-        }
+        } finally { setSaving(false); }
       }} />}
   </section>;
 }
@@ -250,28 +277,45 @@ function LoginCode({data}:{data:string}) {
   </>;
 }
 
-function Access({status,save}:{status:Status; save:(body:object)=>Promise<void>}) {
-  const [rows,setRows] = useState(status.peers);
-  const [voice,setVoice] = useState(status.voice);
-  const [busy,setBusy] = useState(false);
-  const [failure,setFailure] = useState("");
+function Access({status,read,saving,refreshing,save}:{
+  status:Status; read:number; saving:boolean; refreshing:boolean; save:(body:AccessRequest)=>Promise<void>;
+}) {
+  const [draft,setDraft] = useState<AccessDraft>();
+  const [error,setError] = useState<{read:number; message:string; needsRefresh:boolean}>();
+  const failure = error?.read === read ? error : undefined;
+  const busy = saving || refreshing;
   const canCall = status.features.includes("voice");
-  const dirty = voice !== status.voice || rows.some((row,i) =>
-    (Object.keys(rights) as Array<keyof typeof rights>).some(right => row[right] !== status.peers[i]?.[right]));
-  async function submit() {
-    setBusy(true); setFailure("");
-    const peers = rows.map(({id,kind,receive,reply,answer,dial}) => {
-      const calls = canCall && kind === "direct";
-      return {id,receive,reply,answer:calls && answer,dial:calls && dial};
+  const editedVoice = draft?.voice === undefined ? status.voice : draft.voice;
+  const edited = status.peers.map(row => ({...row,...draft?.edits?.get(row.id)}));
+  const dirty = editedVoice !== status.voice || edited.some((row,i) =>
+    rightKeys.some(right => row[right] !== status.peers[i][right]));
+  // A manual read displays only the host response. Keep same-revision edits separate until resumed.
+  const parked = dirty && draft?.read !== read;
+  const rows = parked ? status.peers : edited;
+  const voice = parked ? status.voice : editedVoice;
+  const peers = rows.map(({id,kind,receive,reply,answer,dial}) => {
+    const calls = canCall && kind === "direct";
+    return {id,receive,reply,answer:calls && answer,dial:calls && dial};
+  });
+  const summary = rightKeys.filter(right => canCall || right === "receive" || right === "reply")
+    .map(right => rights[right]+" "+peers.filter(row => row[right]).length).join(" · ");
+  function edit(id:string,right:Right,value:boolean) {
+    setDraft(previous => {
+      const edits = new Map(previous?.edits);
+      edits.set(id,{...edits.get(id),[right]:value});
+      return {...previous,read,edits};
     });
+  }
+  async function submit() {
+    setError(undefined);
     try { await save({generation:status.generation,revision:status.revision,voice:canCall ? voice : null,peers}); }
-    catch (error) { setFailure(accessError(error)); }
-    finally { setBusy(false); }
+    catch (error) { setError({read,message:accessError(error),needsRefresh:error instanceof GrantMismatch}); }
   }
   const missing = canCall && voice !== null && !status.voices.includes(voice);
   return <div className="grid min-w-0 gap-4">
     {canCall && <div className="grid min-w-0 gap-1">
-      <Picker label="实时语音插件" value={voice ?? "-"} disabled={busy} onChange={id => setVoice(id === "-" ? null : id)}
+      <Picker label="实时语音插件" value={voice ?? "-"} disabled={busy || parked}
+        onChange={id => setDraft(previous => ({...previous,read,voice:id === "-" ? null : id}))}
         options={[["-","不使用语音"],...status.voices.map(id => [id,id] as const)]} />
       {missing && <p role="alert">已选语音实例不可用，请重新选择。</p>}
     </div>}
@@ -283,17 +327,27 @@ function Access({status,save}:{status:Status; save:(body:object)=>Promise<void>}
         {rows.map(peer => <div key={peer.id} role="group" aria-label={peer.label} className="plugin-peer">
           <div className="grid gap-1"><strong>{peer.label}</strong>
             <small className="text-muted">{peer.kind === "direct" ? "私聊" : "群组"} · {peer.id}</small></div>
-          {(Object.keys(rights) as Array<keyof typeof rights>).map(right => (!canCall || peer.kind === "group") &&
+          {rightKeys.map(right => (!canCall || peer.kind === "group") &&
             (right === "dial" || right === "answer") ? null :
-            <FieldSwitch key={right} label={rights[right]} isSelected={peer[right]} isDisabled={busy}
-              onChange={value => setRows(old => old.map(row => row.id === peer.id ? {...row,[right]:value} : row))} />)}
+            <FieldSwitch key={right} label={rights[right]} isSelected={peer[right]} isDisabled={busy || parked}
+              onChange={value => edit(peer.id,right,value)} />)}
         </div>)}
       </div>
     </>}
-    {failure && <p role="alert">{failure}</p>}
+    {failure && <p role="alert">{failure.message}</p>}
     <div className="plugin-save">
-      <span className="small-note">{dirty ? "切换实例前请保存修改" : "权限版本 " + status.revision}</span>
-      <Button size="sm" isDisabled={!dirty || busy || missing} isPending={busy} onPress={() => void submit()}>保存通信权限</Button>
+      <span className="small-note tabular-nums" aria-live="polite">
+        <strong>{parked ? "已保存状态（另有未保存草稿）" : dirty ? "未保存" : "权限版本 " + status.revision}</strong>
+        {status.features.includes("access") && <span> · {summary}</span>}
+      </span>
+      {dirty && <Button size="sm" variant="ghost" isDisabled={busy} onPress={() => {
+        setDraft(undefined);
+        if (!failure?.needsRefresh) setError(undefined);
+      }}>放弃修改</Button>}
+      {parked ? <Button size="sm" variant="secondary" isDisabled={busy}
+        onPress={() => setDraft(previous => ({...previous,read}))}>继续编辑</Button> :
+        <Button size="sm" isDisabled={!dirty || busy || missing || failure?.needsRefresh}
+          isPending={saving} onPress={() => void submit()}>保存通信权限</Button>}
     </div>
   </div>;
 }

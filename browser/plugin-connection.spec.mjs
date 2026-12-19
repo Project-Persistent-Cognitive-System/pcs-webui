@@ -5,6 +5,7 @@ const button = (page,name) => page.getByRole("button",{name,exact:true});
 const root = "/api/v1/plugins/instances/chat/";
 const code = page => page.getByRole("img",{name:"账号登录二维码"});
 const peer = (page,name) => page.getByRole("group",{name,exact:true});
+const totals = page => page.locator('[aria-label="账号与通信"] .plugin-save .small-note');
 async function open(page,id="chat") {
   await page.goto("/plugins?instance="+id);
   await button(page,"令牌设置").click();
@@ -38,6 +39,8 @@ test("connector login, independent grants, voice selection and logout in both th
   }
   await peer(page,"林溪").getByText("主动拨号").click();
   await peer(page,"夜间观测组").getByText("收信").click();
+  await expect(totals(page)).toHaveText("未保存 · 收信 1 · 回信 0 · 接听 0 · 主动拨号 1");
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320);
   await page.locator('[aria-label="账号与通信"] .select__trigger').click();
   await page.getByRole("option",{name:"studio",exact:true}).click();
   await button(page,"保存通信权限").click();
@@ -188,12 +191,90 @@ test("IM-only access clears unavailable call grants and sends the complete expli
   await peer(page,"测试0").getByText("收信").click();
   await expect(page.getByText("实时语音插件",{exact:true})).toHaveCount(0);
   await expect(page.getByRole("switch",{name:/接听|主动拨号/})).toHaveCount(0);
+  await expect(totals(page)).toHaveText("未保存 · 收信 1 · 回信 0");
   await button(page,"保存通信权限").click();
   await expect(page.getByText("通信权限已更新")).toBeVisible();
   expect(writes).toEqual([{generation:status.generation,revision:status.revision,voice:null,peers:[
     {id:"peer0",receive:true,reply:false,answer:false,dial:false},
     {id:"peer1",receive:false,reply:false,answer:false,dial:false},
   ]}]);
+});
+
+test("refresh shows saved permissions while preserving same-revision edits until resumed or discarded",async ({page,allowedNetworkErrors}) => {
+  let writes = 0;
+  await page.route("**/chat/access",route => {
+    writes++;
+    return route.fulfill({status:503});
+  });
+  await login(page);
+  const receive = peer(page,"林溪").getByRole("switch",{name:"收信"});
+  await peer(page,"林溪").getByText("收信").click();
+  await page.locator('[aria-label="账号与通信"] .select__trigger').click();
+  await page.getByRole("option",{name:"studio",exact:true}).click();
+  allowedNetworkErrors.push([root+"access",503]);
+  await button(page,"保存通信权限").click();
+  await expect(page.getByText(/HTTP 503/)).toBeVisible();
+  await button(page,"刷新状态").click();
+  await expect(totals(page)).toContainText("已保存状态（另有未保存草稿） · 收信 0");
+  await expect(receive).not.toBeChecked();
+  await expect(receive).toBeDisabled();
+  await expect(page.getByText(/HTTP 503/)).toHaveCount(0);
+  await expect(button(page,"保存通信权限")).toHaveCount(0);
+  await button(page,"继续编辑").click();
+  await expect(receive).toBeChecked();
+  await expect(page.locator('[aria-label="账号与通信"] .select__trigger')).toContainText("studio");
+  await button(page,"放弃修改").click();
+  await expect(receive).not.toBeChecked();
+  await expect(page.locator('[aria-label="账号与通信"] .select__trigger')).toContainText("不使用语音");
+  await expect(button(page,"保存通信权限")).toBeDisabled();
+  expect(writes).toBe(1);
+});
+
+test("access receipts check every grant by ID, count and voice even for namesakes and a reordered directory",async ({page}) => {
+  const peers = ["a:b","a:b:c"].map((id,i)=>({id,kind:"direct",label:"同名",
+    receive:false,reply:i===1,answer:false,dial:false}));
+  let status, writes=0;
+  await page.route("**/chat/status",async route => {
+    const response = await route.fetch();
+    status = {...await response.json(),features:["access","voice"],state:"online",
+      peers:writes%2 ? [...peers].reverse() : peers};
+    await route.fulfill({response,json:status});
+  });
+  const faults = ["receive","reply","answer","dial","missing","wrong-id","voice","swapped"];
+  await page.route("**/chat/access",async route => {
+    const body = route.request().postDataJSON();
+    const fault = faults[writes++];
+    const items = body.peers.map(row=>({...row,kind:"direct",label:"同名"})).reverse();
+    const next = {...status,revision:body.revision+1,peers:items,voice:body.voice};
+    if (fault === "missing") items.pop();
+    else if (fault === "wrong-id") items[0].id="other";
+    else if (fault === "voice") next.voice="different";
+    else if (fault === "swapped") [items[0].id,items[1].id]=[items[1].id,items[0].id];
+    else if (fault) items[0][fault]=!items[0][fault];
+    await route.fulfill({json:next});
+  });
+  await open(page);
+  const target = peer(page,"同名").filter({has:page.locator("small").filter({hasText:/a:b$/})});
+  await target.getByText("收信").click();
+  const summary = "未保存 · 收信 1 · 回信 1 · 接听 0 · 主动拨号 0";
+  await expect(totals(page)).toHaveText(summary);
+  const save = button(page,"保存通信权限");
+  for (let i=0;i<faults.length;i++) {
+    await save.click();
+    await expect(page.getByText(/授权回执与提交内容不一致.*HTTP 200/)).toBeVisible();
+    await expect(page.getByText("通信权限已更新")).toHaveCount(0);
+    await expect(save).toBeDisabled();
+    await button(page,"刷新状态").click();
+    await button(page,"继续编辑").click();
+    await expect(totals(page)).toHaveText(summary);
+    await expect(target.getByRole("switch",{name:"收信"})).toBeChecked();
+    await expect(target.getByRole("switch",{name:"回信"})).not.toBeChecked();
+    expect(writes).toBe(i+1);
+  }
+  await save.click();
+  await expect(page.getByText("通信权限已更新")).toBeVisible();
+  await expect(totals(page)).toContainText("权限版本 1 · 收信 1 · 回信 1");
+  expect(writes).toBe(faults.length+1);
 });
 
 test("access errors separate HTTP, transport and invalid receipts without exposing details or retrying",async ({page,allowedNetworkErrors}) => {

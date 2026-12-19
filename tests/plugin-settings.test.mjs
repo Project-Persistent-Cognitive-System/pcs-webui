@@ -16,6 +16,49 @@ function gateway() {
 const path = "plugins/instances/studio/";
 const load = async (get, id) => pluginSettingsSchema.parse(await (await get("plugins/instances/"+id+"/settings")).json());
 
+test("connector routes keep the instance, verb, authority and private session separate", async () => {
+  const get = gateway();
+  const root = "plugins/instances/chat/";
+  for (const [suffix,method] of [["status","PUT"],["status?leak=yes","GET"],["access","GET"],
+    ["interactions","GET"],["interactions/abc","PUT"],["interactions/abc/other","POST"],
+    ["interactions/abc/respond","DELETE"],["interactions/a%2Fb","GET"],["access/more","PUT"]]) {
+    assert.equal((await get(root+suffix,method)).status,404);
+  }
+  for (const [suffix,method] of [["status","GET"],["access","PUT"],["interactions","POST"],
+    ["interactions/abc","GET"],["interactions/abc","DELETE"],["interactions/abc/respond","POST"]]) {
+    assert.equal((await get(root+suffix,method,undefined,false)).status,401);
+  }
+  const status = async () => (await get(root+"status")).json();
+  const {generation} = await status();
+  assert.equal((await get(root+"interactions","POST",{generation:"old",kind:"login"})).status,409);
+  const response = await get(root+"interactions","POST",{generation,kind:"login"});
+  assert.equal(response.headers.get("cache-control"),"no-store");
+  const login = await response.json();
+  assert.ok(login.qr_png && login.expires_ms > Date.now());
+  assert.ok(!JSON.stringify(await status()).includes(login.qr_png));
+  const session = root+"interactions/"+login.session;
+  assert.equal((await get(path+"interactions/"+login.session)).status,404);
+  assert.equal((await get(session+"/respond","POST",{generation:"old",action:"cancel"})).status,409);
+  for (const state of ["waiting","waiting","scanned","online"]) {
+    const update = await (await get(session)).json();
+    assert.equal(update.state,state);
+    assert.equal(Boolean(update.qr_png),state === "waiting");
+  }
+  assert.equal((await get(session,"DELETE",{})).status,204);
+  assert.equal((await get(session)).status,404);
+  const {peers,revision,state} = await status();
+  assert.equal(state,"online");
+  const save = (rows,voice=null) => get(root+"access","PUT",{generation,revision,peers:rows,voice});
+  assert.equal((await save(peers.slice(1))).status,422);
+  assert.equal((await save(peers,"missing")).status,422);
+  assert.equal((await save(peers.map(p => ({...p,dial:true})))).status,422);
+  const saved = await (await save(peers.map(p => ({...p,reply:p.id==="p2"})),"studio")).json();
+  assert.equal(saved.revision,revision+1);
+  assert.deepEqual(saved.peers.filter(p=>p.reply).map(p=>p.id),["p2"]);
+  assert.equal((await save(peers)).status,409);
+  assert.deepEqual(await status(),saved);
+});
+
 test("plugin gateway rejects invalid operations, paths, query strings, oversized secrets and anonymous reads",async () => {
   const get = gateway();
   assert.equal((await get("plugins/instances","GET",undefined,false)).status,401);
@@ -61,12 +104,25 @@ test("voice settings omit hidden values, require new credentials on changes and 
   const live = updateField(doc,pluginDefaults(doc),"provider","gpt-live");
   assert.equal(live.voice,"marin");
   live.credential_file=reply.reference;
-  const switched = updateField(doc,live,"provider","moss-live");
+  const gpt = fieldsOf(doc).find(f => f.key === "voice");
+  const options = doc.settings_schema.properties.voice.enum;
+  assert.ok(options.length > 32);
+  assert.ok(options.includes("bailin") && options.includes("tanyang"));
+  for (const voice of options) assert.equal(fieldError(doc,gpt,{...live,voice}),undefined);
+  assert.ok(fieldError(doc,gpt,{...live,voice:"unknown-voice"}));
+  const switched = updateField(doc,{...live,gpt_voice_id:"voice_example"},"provider","moss-live");
   assert.equal(switched.credential_file,undefined);
   assert.equal(switched.voice,undefined);
+  assert.equal(switched.gpt_voice_id,undefined);
+  assert.equal(switched.moss_voice,"服务默认");
+  const back = updateField(doc,{...switched,moss_voice:"暖暖",moss_voice_id:"example"},"provider","gpt-live");
+  assert.equal(back.voice,"marin");
+  assert.equal(back.moss_voice,undefined);
+  assert.equal(back.moss_voice_id,undefined);
   assert.equal(changedSettings(doc,live).some(f=>f.key==="credential_file"),true);
   const offline = updateField(doc,live,"provider","replay-moss");
-  assert.deepEqual(settingsPayload(doc,{...offline,unauthorized:"extra",credential_file:reply.reference}),{provider:"replay-moss"});
+  assert.deepEqual(settingsPayload(doc,{...offline,unauthorized:"extra",credential_file:reply.reference,
+    voice:"bailin",gpt_voice_id:"hidden"}),{provider:"replay-moss",realtime:false,moss_voice:"服务默认"});
   const draft={revision:doc.revision,settings:{provider:"replay-gpt"}};
   assert.equal((await get(path+"settings","PUT",draft)).status,422);
   assert.equal((await get(path+"settings","PUT",{...draft,confirm:true})).status,200);

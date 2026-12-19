@@ -4,6 +4,7 @@ import { AlertCircle, ArrowRight, Check, Puzzle, RefreshCw } from "lucide-react"
 import { useEffect, useState, type ReactNode } from "react";
 import { api, ApiError, type Principal } from "./contracts";
 import { PluginControl } from "./plugin-fields";
+import { PluginConnection } from "./plugin-connection";
 import { changedSettings, fieldError, fieldsOf, instancesSchema, pluginDefaults, pluginSettingsSchema,
   settingsPayload, updateField, validationSchema, visibleField, type PluginDraft, type PluginInstance, type PluginPreview,
   type PluginSettings } from "./plugin-schema";
@@ -91,6 +92,8 @@ export function PluginWorkspace({ token, principal, onDraftChange, onRefresh, ch
               </div><p className="small-note">{active.id} · {active.version} · 场域 {active.arena}</p></div>
               <div className="small-note">{active.generation && <span title={active.generation}>代次 <code>{active.generation.slice(-8)}</code></span>}</div>
             </header>
+            {active.generation && <PluginConnection key={active.generation} instance={active.instance}
+              generation={active.generation} token={token} onRefresh={refresh} />}
             {active.configurable ? <SettingsEditor instance={active} token={token} draft={drafts.get(active.instance)}
               onDraft={draft => update(active.instance, draft)} onRefresh={refresh} onWorking={setWorking}
               running={tasks.filter(task => task.action_id.startsWith("ext." + active.instance + ".") && task.arena_key === active.arena).length} /> :

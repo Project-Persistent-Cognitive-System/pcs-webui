@@ -160,12 +160,90 @@ test("a conflicting full access submission reloads the server revision without r
   expect(result.ok()).toBeTruthy();
   allowedNetworkErrors.push([root+"access",409]);
   await button(page,"保存通信权限").click();
+  await expect(page.getByText(/权限或实例已变更.*HTTP 409/)).toBeVisible();
   await expect(page.getByText("权限版本 "+(revision+1))).toBeVisible();
   await expect(button(page,"保存通信权限")).toBeDisabled();
   await expect(peer(page,"林溪").getByRole("switch",{name:"收信"})).not.toBeChecked();
   await button(page,"已授权").click();
   await button(page,"清除令牌").click();
   await expect(peer(page,"林溪")).toHaveCount(0);
+});
+
+test("IM-only access clears unavailable call grants and sends the complete explicit grant set",async ({page}) => {
+  let status;
+  await page.route("**/chat/status",async route => {
+    const response = await route.fetch();
+    status = {...await response.json(),features:["access"],state:"online",voices:[],voice:"removed",
+      peers:["direct","group"].map((kind,i)=>({id:"peer"+i,label:"测试"+i,kind,receive:false,reply:false,answer:true,dial:true}))};
+    await route.fulfill({response,json:status});
+  });
+  const writes = [];
+  await page.route("**/chat/access",async route => {
+    const body = route.request().postDataJSON();
+    writes.push(body);
+    await route.fulfill({json:{...status,revision:status.revision+1,voice:null,
+      peers:status.peers.map((p,i)=>({...p,...body.peers[i]}))}});
+  });
+  await open(page);
+  await peer(page,"测试0").getByText("收信").click();
+  await expect(page.getByText("实时语音插件",{exact:true})).toHaveCount(0);
+  await expect(page.getByRole("switch",{name:/接听|主动拨号/})).toHaveCount(0);
+  await button(page,"保存通信权限").click();
+  await expect(page.getByText("通信权限已更新")).toBeVisible();
+  expect(writes).toEqual([{generation:status.generation,revision:status.revision,voice:null,peers:[
+    {id:"peer0",receive:true,reply:false,answer:false,dial:false},
+    {id:"peer1",receive:false,reply:false,answer:false,dial:false},
+  ]}]);
+});
+
+test("access errors separate HTTP, transport and invalid receipts without exposing details or retrying",async ({page,allowedNetworkErrors}) => {
+  const secret = "sensitive-test-detail";
+  await page.addInitScript(({path,secret})=>{
+    const original = window.fetch;
+    let attempt = 0;
+    window.fetch = async function(input,init) {
+      if(input === path && init?.method === "PUT") {
+        if(++attempt === 1) throw new TypeError(secret);
+        if(attempt === 2) throw new DOMException(secret,"TimeoutError");
+      }
+      return original.call(this,input,init);
+    };
+  },{path:root+"access",secret});
+  await login(page);
+  await peer(page,"林溪").getByText("收信").click();
+  const alert = page.getByLabel("账号与通信").getByRole("alert");
+  const submit = button(page,"保存通信权限");
+  for(const text of ["通信请求中断","请求超时"]) {
+    await submit.click();
+    await expect(alert).toContainText(text);
+    await expect(alert).not.toContainText(secret);
+  }
+  const data = await (await page.request.get(root+"status",{headers:{Authorization:"Bearer pcs-demo"}})).json();
+  let status, json, writes=0;
+  await page.route("**/chat/access",async route => {
+    writes++;
+    await route.fulfill({status,json});
+  });
+  const cases = [[413,"请求过大"],[422,"未通过校验"],[401,"重新登录"],[403,"无权修改"],
+    [503,"暂不可用"],[502,"网关未收到"],[504,"响应超时"],[500,"未能确认"],[202,"回执异常"]];
+  for(const [index,[code,reason]] of cases.entries()){
+    status=code; json={error:secret};
+    if(code >= 400) allowedNetworkErrors.push([root+"access",code]);
+    await submit.click();
+    await expect(alert).toContainText("HTTP "+code);
+    await expect(alert).toContainText(reason);
+    await expect(alert).not.toContainText(secret);
+    expect(writes).toBe(index+1);
+  }
+  status=200;
+  for(const reply of [{error:secret},data,{...data,revision:data.revision+1,generation:"unmatched"}]) {
+    json=reply;
+    await submit.click();
+    await expect(alert).toContainText("授权回执格式、实例或版本异常");
+    await expect(alert).not.toContainText(secret);
+  }
+  expect(writes).toBe(cases.length+3);
+  await expect(peer(page,"林溪").getByRole("switch",{name:"收信"})).toBeChecked();
 });
 
 test("old hosts and a malformed image cannot inject a remote URL or prevent ordinary settings",async ({page,allowedNetworkErrors}) => {

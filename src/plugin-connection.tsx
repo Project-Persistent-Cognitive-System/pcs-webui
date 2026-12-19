@@ -31,6 +31,28 @@ const labels = {waiting:"请使用手机扫码",scanned:"已扫码，请在手�
   expired:"二维码已过期",cancelled:"已取消",error:"连接异常"};
 const rights = {receive:"收信",reply:"回信",answer:"接听",dial:"主动拨号"};
 
+// Never put the gateway's response body, provider error, or contact identifiers in an alert.
+function accessError(error:unknown) {
+  if (error instanceof ApiError) {
+    const messages:Record<number,string> = {
+      401:"控制台授权已失效，请重新登录。",
+      403:"当前身份无权修改通信权限，请核对控制台授权。",
+      413:"授权请求过大，请核对联系人目录规模。",
+      422:"授权设置未通过校验，请刷新状态并核对联系人和语音设置。",
+      502:"网关未收到有效响应，请检查连接并刷新状态核对结果。",
+      503:"通信服务暂不可用，请检查实例并刷新状态核对结果。",
+      408:"请求超时，请刷新状态核对授权结果。",
+      504:"网关等待响应超时，请刷新状态核对授权结果。",
+    };
+    const message = error.status >= 200 && error.status < 300 ? "授权回执异常，请刷新状态核对结果。" :
+      messages[error.status] ?? "未能确认授权结果，请刷新状态后核对。";
+    return message + "（HTTP " + error.status + "）";
+  }
+  if (error instanceof DOMException && error.name === "TimeoutError") return "请求超时，请刷新状态核对授权结果。";
+  if (error instanceof TypeError || error instanceof DOMException) return "通信请求中断，请检查连接并刷新状态核对授权结果。";
+  return "授权回执格式、实例或版本异常，请刷新状态核对结果。";
+}
+
 export function PluginConnection({instance,generation,token,onRefresh}:Connection) {
   const client = useQueryClient();
   const path = "/plugins/instances/" + instance;
@@ -71,13 +93,13 @@ export function PluginConnection({instance,generation,token,onRefresh}:Connectio
       (online || status.peers.length > 0 || !status.features.includes("login")) &&
       <Access key={status.revision} status={status} save={async body => {
         try {
-          const next = await api(path+"/access",{method:"PUT",token,body,schema:statusSchema});
+          const next = await api(path+"/access",{method:"PUT",token,body,schema:statusSchema,expected:200});
           if (next.generation !== generation || next.revision <= status.revision) throw new Error();
           client.setQueryData(key,next);
           toast.success("通信权限已更新");
         } catch (error) {
           if (!(error instanceof ApiError && error.status === 409)) throw error;
-          toast.warning("权限或实例已变更，正在重新读取，请核对后再编辑。");
+          toast.warning("权限或实例已变更，正在重新读取，请核对后再编辑。（HTTP 409）");
           onRefresh();
         }
       }} />}
@@ -232,19 +254,23 @@ function Access({status,save}:{status:Status; save:(body:object)=>Promise<void>}
   const [rows,setRows] = useState(status.peers);
   const [voice,setVoice] = useState(status.voice);
   const [busy,setBusy] = useState(false);
-  const [failed,setFailed] = useState(false);
+  const [failure,setFailure] = useState("");
+  const canCall = status.features.includes("voice");
   const dirty = voice !== status.voice || rows.some((row,i) =>
     (Object.keys(rights) as Array<keyof typeof rights>).some(right => row[right] !== status.peers[i]?.[right]));
   async function submit() {
-    setBusy(true); setFailed(false);
-    const peers = rows.map(({id,receive,reply,answer,dial}) => ({id,receive,reply,answer,dial}));
-    try { await save({generation:status.generation,revision:status.revision,voice,peers}); }
-    catch { setFailed(true); }
+    setBusy(true); setFailure("");
+    const peers = rows.map(({id,kind,receive,reply,answer,dial}) => {
+      const calls = canCall && kind === "direct";
+      return {id,receive,reply,answer:calls && answer,dial:calls && dial};
+    });
+    try { await save({generation:status.generation,revision:status.revision,voice:canCall ? voice : null,peers}); }
+    catch (error) { setFailure(accessError(error)); }
     finally { setBusy(false); }
   }
-  const missing = voice !== null && !status.voices.includes(voice);
+  const missing = canCall && voice !== null && !status.voices.includes(voice);
   return <div className="grid min-w-0 gap-4">
-    {status.features.includes("voice") && <div className="grid min-w-0 gap-1">
+    {canCall && <div className="grid min-w-0 gap-1">
       <Picker label="实时语音插件" value={voice ?? "-"} disabled={busy} onChange={id => setVoice(id === "-" ? null : id)}
         options={[["-","不使用语音"],...status.voices.map(id => [id,id] as const)]} />
       {missing && <p role="alert">已选语音实例不可用，请重新选择。</p>}
@@ -257,14 +283,14 @@ function Access({status,save}:{status:Status; save:(body:object)=>Promise<void>}
         {rows.map(peer => <div key={peer.id} role="group" aria-label={peer.label} className="plugin-peer">
           <div className="grid gap-1"><strong>{peer.label}</strong>
             <small className="text-muted">{peer.kind === "direct" ? "私聊" : "群组"} · {peer.id}</small></div>
-          {(Object.keys(rights) as Array<keyof typeof rights>).map(right => peer.kind === "group" &&
+          {(Object.keys(rights) as Array<keyof typeof rights>).map(right => (!canCall || peer.kind === "group") &&
             (right === "dial" || right === "answer") ? null :
             <FieldSwitch key={right} label={rights[right]} isSelected={peer[right]} isDisabled={busy}
               onChange={value => setRows(old => old.map(row => row.id === peer.id ? {...row,[right]:value} : row))} />)}
         </div>)}
       </div>
     </>}
-    {failed && <p role="alert">未能确认授权结果，请刷新状态后核对。</p>}
+    {failure && <p role="alert">{failure}</p>}
     <div className="plugin-save">
       <span className="small-note">{dirty ? "切换实例前请保存修改" : "权限版本 " + status.revision}</span>
       <Button size="sm" isDisabled={!dirty || busy || missing} isPending={busy} onPress={() => void submit()}>保存通信权限</Button>
